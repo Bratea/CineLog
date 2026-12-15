@@ -711,8 +711,8 @@ onBeforeUnmount(() => {
 .movie-detail.motion-low.is-returning { animation:detail-low-return .18s ease-in both !important; }
 .movie-detail.motion-low.entry-library.is-returning { animation:detail-library-return-low .16s ease-in both !important; }
 
-.movie-detail.motion-high .detail-topbar { animation:detail-topbar-high-in .5s cubic-bezier(.16,1,.3,1) .08s both; }
-.movie-detail.motion-high .detail-dock { animation:detail-dock-high-in .52s cubic-bezier(.16,1,.3,1) .14s both; }
+.movie-detail.motion-high .detail-topbar { animation:detail-topbar-high-in .38s cubic-bezier(.16,1.16,.3,1) .04s both; }
+.movie-detail.motion-high .detail-dock { animation:detail-dock-high-in .42s cubic-bezier(.16,1.18,.3,1) .08s both; }
 .movie-detail.motion-medium .detail-backdrop { animation:backdrop-medium-open .4s cubic-bezier(.16,1,.3,1) both; }
 .movie-detail.motion-medium .detail-hero-copy { animation:detail-copy-medium-in .36s cubic-bezier(.16,1,.3,1) .03s both; }
 .movie-detail.motion-medium .detail-cover-card { animation:title-rise-medium .34s cubic-bezier(.16,1,.3,1) .03s both; }
@@ -729,7 +729,7 @@ onBeforeUnmount(() => {
 .movie-detail--crayon { --accent:#ffd06c; }
 .movie-detail--coco { --accent:#df9e72; }
 
-.detail-backdrop { --scroll:0; position:absolute; inset:0 auto auto 0; width:100%; height:100%; contain:strict; background-size:cover; background-position:center 20%; opacity:1; transform:scale(calc(1.045 + var(--scroll) * .055)) translate3d(0,calc(var(--scroll) * -10px),0); transform-origin:50% 0; will-change:transform; backface-visibility:hidden; animation:backdrop-open .58s cubic-bezier(.18,.88,.2,1) both; }
+.detail-backdrop { --scroll:0; position:absolute; inset:0 auto auto 0; width:100%; height:100%; contain:strict; background-size:cover; background-position:center 20%; opacity:1; transform:scale(calc(1.045 + var(--scroll) * .055)) translate3d(0,calc(var(--scroll) * -10px),0); transform-origin:50% 0; will-change:transform; backface-visibility:hidden; animation:backdrop-open .42s cubic-bezier(.16,1,.3,1) both; }
 .detail-backdrop::before { content:''; position:absolute; z-index:1; inset:54% 0 0; background:var(--screen); transform:scaleY(calc(1 - var(--scroll))); transform-origin:50% 100%; pointer-events:none; }
 .detail-backdrop::after { content:''; position:absolute; z-index:2; inset:0; background:linear-gradient(180deg,transparent 0 38%,rgba(14,13,28,.24) 60%,rgba(14,13,28,.76) 84%,var(--screen) 100%); opacity:calc(1 - var(--scroll) * .42); pointer-events:none; }
 
@@ -770,15 +770,15 @@ onBeforeUnmount(() => {
 .detail-load-state svg { color:var(--accent); animation:loading-spin .9s linear infinite; }
 .detail-load-state.is-error { color:#e7a69a; border-color:rgba(231,166,154,.16); }
 
-.reveal-section { --reveal-delay:0ms; opacity:0; transform:translate3d(0,22px,0) scale(.988); transition:opacity .4s ease var(--reveal-delay),transform .52s cubic-bezier(.16,1,.3,1) var(--reveal-delay); }
+.reveal-section { --reveal-delay:0ms; opacity:0; transform:translate3d(0,26px,0) scale(.97); transition:opacity .28s ease var(--reveal-delay),transform .38s cubic-bezier(.16,1.14,.3,1) var(--reveal-delay); }
 .reveal-section.is-visible { opacity:1; transform:translate3d(0,0,0) scale(1); }
-.score-actions { --reveal-delay:20ms; display:grid; grid-template-columns:1.15fr .85fr; gap:10px; }
+.score-actions { --reveal-delay:15ms; display:grid; grid-template-columns:1.15fr .85fr; gap:10px; }
 .score-actions.is-single { grid-template-columns:1fr; }
-.quick-facts { --reveal-delay:50ms; }
-.synopsis-panel { --reveal-delay:75ms; }
-.people-panel { --reveal-delay:90ms; }
+.quick-facts { --reveal-delay:40ms; }
+.synopsis-panel { --reveal-delay:65ms; }
+.people-panel { --reveal-delay:85ms; }
 .record-panel { --reveal-delay:105ms; }
-.extra-panel,.production-panel,.releases-panel,.videos-panel,.posters-panel,.collection-panel { --reveal-delay:115ms; }
+.extra-panel,.production-panel,.releases-panel,.videos-panel,.posters-panel,.collection-panel { --reveal-delay:120ms; }
 
 .tmdb-score-card,.trailer-card { min-width:0; min-height:108px; padding:15px; border:2px solid rgba(240,227,195,.88); border-radius:14px; background:rgba(24,22,42,.64); box-shadow:inset 0 1px 0 rgba(255,249,236,.14),4px 4px 0 rgba(7,6,15,.76); }
 .tmdb-score-card { position:relative; overflow:hidden; border-color:rgba(255,212,77,.92); background:rgba(30,27,52,.68); box-shadow:inset 0 1px 0 rgba(255,249,236,.16),4px 4px 0 rgba(7,6,15,.76); }

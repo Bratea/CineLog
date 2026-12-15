@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Dices, Film, Flame, Heart, LayoutGrid, List, Plus, Sparkles, Star } from 'lucide-vue-next'
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import PixelIcon from './PixelIcon.vue'
+import { playPopupOpen, playStampArm, playSwipe, playTap } from '../services/soundEffects'
 import type { Movie } from '../types'
 
 const props = withDefaults(defineProps<{
@@ -37,6 +39,7 @@ const emit = defineEmits<{
   'watch-warning': [movie: Movie]
   'open-library': [payload: { filter?: 'all' | 'watched' | 'unwatched' | 'favourite'; genre?: string }]
   'open-add': []
+  'open-gacha': []
 }>()
 
 const yearMenuOpen = ref(false)
@@ -47,11 +50,8 @@ const stampedId = ref<Movie['id'] | null>(null)
 const ticketDragX = ref(0)
 const ticketDragging = ref(false)
 const filmstripEl = ref<HTMLElement | null>(null)
-const gachaSpinning = ref(false)
-const gachaRollingTitle = ref('')
 let armTimer: number | undefined
 let stampTimer: number | undefined
-let gachaTimer: number | undefined
 let suppressTicketClick = false
 let suppressTimer: number | undefined
 
@@ -85,7 +85,6 @@ watch(
 onBeforeUnmount(() => {
   window.clearTimeout(armTimer)
   window.clearTimeout(stampTimer)
-  window.clearTimeout(gachaTimer)
   window.clearTimeout(suppressTimer)
 })
 
@@ -195,6 +194,7 @@ function stepTicket(delta: number) {
   activeIndex.value = (activeIndex.value + delta + props.movies.length) % props.movies.length
   armedId.value = null
   window.clearTimeout(armTimer)
+  playSwipe()
 }
 
 function jumpTicket(index: number) {
@@ -203,6 +203,7 @@ function jumpTicket(index: number) {
   activeIndex.value = index
   armedId.value = null
   window.clearTimeout(armTimer)
+  playSwipe()
 }
 
 function armSuppressTicketClick() {
@@ -215,6 +216,7 @@ function armSuppressTicketClick() {
 
 function openSpotlightQuickView(movie: Movie) {
   if (suppressTicketClick) return
+  playPopupOpen()
   emit('open-quick-view', movie)
 }
 
@@ -300,6 +302,7 @@ function onProgressPointerUp(event: PointerEvent) {
 
 function handleStatTileClick(target: 'watched' | 'unwatched') {
   if (suppressProgressClick) return
+  playTap()
   emit('set-watch-stat', target)
 }
 
@@ -328,6 +331,7 @@ function onFilmstripPointerUp() {
 
 function openFilmstripDetail(movie: Movie) {
   if (suppressStripClick) return
+  playPopupOpen()
   emit('open-quick-view', movie)
 }
 
@@ -335,6 +339,7 @@ function handleStampWatch(movie: Movie) {
   if (stampedId.value === movie.id) return
   if (armedId.value !== movie.id) {
     armedId.value = movie.id
+    playStampArm()
     emit('watch-warning', movie)
     window.clearTimeout(armTimer)
     armTimer = window.setTimeout(() => {
@@ -369,36 +374,11 @@ const gachaSubtitle = computed(() => {
 })
 
 function spinRandomMovie() {
-  const pool = gachaPool.value
-  if (!pool.length) {
+  if (!gachaPool.value.length) {
     emit('open-add')
     return
   }
-  if (gachaSpinning.value) return
-  if (pool.length === 1) {
-    emit('open-quick-view', pool[0])
-    return
-  }
-  gachaSpinning.value = true
-  const chosen = pool[Math.floor(Math.random() * pool.length)]
-  let ticks = 0
-  const maxTicks = 6
-  const runTick = () => {
-    ticks += 1
-    const sample = pool[Math.floor(Math.random() * pool.length)]
-    gachaRollingTitle.value = sample.title
-    if (ticks < maxTicks) {
-      gachaTimer = window.setTimeout(runTick, 55)
-    } else {
-      gachaRollingTitle.value = chosen.title
-      gachaTimer = window.setTimeout(() => {
-        gachaSpinning.value = false
-        gachaRollingTitle.value = ''
-        emit('open-quick-view', chosen)
-      }, 110)
-    }
-  }
-  runTick()
+  emit('open-gacha')
 }
 </script>
 
@@ -437,7 +417,7 @@ function spinRandomMovie() {
                   @click.stop="pickYear(year)"
                 >
                   <span>{{ year }} 年</span>
-                  <Check v-if="selectedYear === year" :size="12" />
+                  <PixelIcon v-if="selectedYear === year" name="check" :size="12" />
                 </button>
               </div>
             </Transition>
@@ -454,8 +434,8 @@ function spinRandomMovie() {
             :aria-label="viewMode === 'cards' ? '切换为列表模式' : '切换为票根看板模式'"
             @click="emit('toggle-view-mode')"
           >
-            <List v-if="viewMode === 'cards'" :size="13" />
-            <LayoutGrid v-else :size="13" />
+            <PixelIcon v-if="viewMode === 'cards'" name="rows" :size="14" />
+            <PixelIcon v-else name="grid" :size="14" />
           </button>
         </div>
       </div>
@@ -514,7 +494,7 @@ function spinRandomMovie() {
       >
         <header class="htb-ticket__chrome">
           <span class="htb-ticket__tag">
-            <Film :size="12" />
+            <PixelIcon name="ticket" :size="14" />
             <em>{{ activeWatchStat === 'unwatched' ? 'NEXT TICKET · 下一部待看' : 'WATCHED LOG · 观影留念' }}</em>
           </span>
           <div v-if="movies.length > 1" class="htb-ticket__pager">
@@ -546,7 +526,7 @@ function spinRandomMovie() {
                 <div class="htb-ticket__badges">
                   <span class="htb-badge is-genre">{{ primaryGenre(spotlightMovie) }}</span>
                   <span v-if="displayScore(spotlightMovie)" class="htb-badge is-rating">
-                    <Star :size="9" fill="currentColor" />{{ displayScore(spotlightMovie) }}
+                    <PixelIcon name="star" :size="11" />{{ displayScore(spotlightMovie) }}
                   </span>
                   <span class="htb-badge is-year">{{ spotlightMovie.year || '待定' }}</span>
                 </div>
@@ -562,13 +542,13 @@ function spinRandomMovie() {
                     :class="{ 'is-armed': armedId === spotlightMovie.id, 'is-stamped': stampedId === spotlightMovie.id }"
                     @click="handleStampWatch(spotlightMovie)"
                   >
-                    <Check :size="12" class="px-watch-stamp__icon" />
+                    <PixelIcon name="check" :size="12" class="px-watch-stamp__icon" />
                     <span>{{ stampedId === spotlightMovie.id ? '已看!' : armedId === spotlightMovie.id ? '再点确认' : '打卡看完' }}</span>
                     <i v-if="armedId === spotlightMovie.id" class="px-watch-stamp__timer" aria-hidden="true"></i>
                     <em v-if="stampedId === spotlightMovie.id" class="px-watch-stamp__sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></em>
                   </button>
                   <span v-else class="htb-watched-pill">
-                    <Check :size="11" />{{ watchedDateShort(spotlightMovie) }}
+                    <PixelIcon name="check" :size="11" />{{ watchedDateShort(spotlightMovie) }}
                   </span>
 
                   <button
@@ -577,7 +557,7 @@ function spinRandomMovie() {
                     @click="openSpotlightDetail(spotlightMovie)"
                   >
                     <span>详情</span>
-                    <ArrowUpRight :size="12" />
+                    <PixelIcon name="arrow-ne" :size="12" />
                   </button>
                 </div>
               </div>
@@ -586,14 +566,14 @@ function spinRandomMovie() {
         </div>
 
         <div v-else class="htb-ticket__empty">
-          <div class="htb-ticket__empty-icon"><Sparkles :size="18" /></div>
+          <div class="htb-ticket__empty-icon"><PixelIcon name="sparkle" :size="18" /></div>
           <div class="htb-ticket__empty-copy">
             <strong>{{ databaseEmpty ? '影院放映机已就绪' : activeWatchStat === 'unwatched' ? '待看清单已全部打卡！' : `${periodLabel}暂无已看记录` }}</strong>
             <span>{{ databaseEmpty ? '点击下方添加第一张属于你的电影票根。' : activeWatchStat === 'unwatched' ? '太棒了，要不要再挑几部新片加入待看？' : '试试切换年份，或者去待看清单打卡吧。' }}</span>
           </div>
           <div class="htb-ticket__empty-actions">
             <button v-if="databaseEmpty || activeWatchStat === 'unwatched'" type="button" class="htb-empty-cta is-primary" @click="emit('open-add')">
-              <Plus :size="12" />添加影片
+              <PixelIcon name="plus" :size="13" />添加影片
             </button>
             <button
               v-if="!databaseEmpty"
@@ -665,27 +645,26 @@ function spinRandomMovie() {
         <button
           type="button"
           class="htb-bento-card htb-gacha-card"
-          :class="{ 'is-rolling': gachaSpinning }"
           @click="spinRandomMovie"
         >
           <div class="htb-bento-card__top">
-            <span class="htb-bento-icon is-lilac"><Dices :size="14" /></span>
+            <span class="htb-bento-icon is-lilac"><PixelIcon name="dice" :size="16" /></span>
             <span class="htb-bento-pill">扭蛋抽片</span>
           </div>
-          <strong class="htb-bento-card__title">{{ gachaSpinning && gachaRollingTitle ? `《${gachaRollingTitle}》` : '今晚看哪部？' }}</strong>
-          <small class="htb-bento-card__sub">{{ gachaSpinning ? '正在摇出幸运票根…' : gachaSubtitle }}</small>
+          <strong class="htb-bento-card__title">今晚看哪部？</strong>
+          <small class="htb-bento-card__sub">{{ gachaSubtitle }}</small>
         </button>
 
         <div class="htb-bento-card htb-taste-card">
           <div class="htb-bento-card__top">
-            <span class="htb-bento-icon is-coral"><Flame :size="14" /></span>
+            <span class="htb-bento-icon is-coral"><PixelIcon name="popcorn" :size="16" /></span>
             <button
               type="button"
               class="htb-fav-jump"
               aria-label="查看我的喜欢片单"
               @click="emit('open-library', { filter: 'favourite' })"
             >
-              <Heart :size="10" fill="currentColor" />
+              <PixelIcon name="heart" :size="11" />
               <span>喜欢 {{ favouriteCount }}</span>
             </button>
           </div>

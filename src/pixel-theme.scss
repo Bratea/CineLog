@@ -5,81 +5,85 @@
    ========================================================================== */
 
 :root {
-  /* Light Mode: Warm Creamy Pixel */
-  --px-shell: #ebe2ce;
-  --px-shell-dot: rgba(35, 28, 56, 0.08);
-  --px-bg: #f8f2e4;
-  --px-bg-dot: rgba(35, 28, 56, 0.045);
-  --px-card: #fffdf6;
-  --px-card-alt: #f1e8d4;
-  --px-card-hover: #fff8e6;
-  --px-ink: #1b152d;
-  --px-ink-strong: #120d21;
-  --px-muted: #5d5370;
-  --px-border: #231c38;
-  --px-border-soft: #bfb296;
-  --px-shadow: #231c38;
-  --px-shadow-soft: #d2c5a8;
-  --px-bevel: rgba(255, 255, 255, 0.65);
+  /* Light Mode: Warm Cozy Kawaii Creamy Pixel */
+  --px-shell: #efe7d5;
+  --px-shell-dot: rgba(50, 39, 74, 0.075);
+  --px-bg: #fbf6ea;
+  --px-bg-dot: rgba(50, 39, 74, 0.048);
+  --px-bg-cloud: #ffffff;
+  --px-bg-cloud-shade: #e7decb;
+  --px-card: #fffef9;
+  --px-card-alt: #f4ecda;
+  --px-card-hover: #fff9ea;
+  --px-ink: #261d3a;
+  --px-ink-strong: #1c142e;
+  --px-muted: #685d7d;
+  --px-border: #32274a;
+  --px-border-soft: #cabda1;
+  --px-shadow: #3d3059;
+  --px-shadow-soft: #d9ccb0;
+  --px-bevel: rgba(255, 255, 255, 0.78);
 
-  /* High-contrast Creamy Pixel Accents */
-  --px-butter: #ffd44d;
-  --px-butter-ink: #1b152d;
-  --px-mint: #6be8a8;
-  --px-mint-deep: #1e6b48;
-  --px-mint-bg: #dff9ea;
-  --px-coral: #ff7a6e;
-  --px-coral-deep: #9e2d39;
-  --px-coral-bg: #ffe5e3;
-  --px-sky: #6dc8ff;
-  --px-sky-deep: #185780;
-  --px-sky-bg: #e1f4ff;
-  --px-lilac: #c3a6ff;
-  --px-lilac-bg: #f1eaff;
-  --px-amber-bg: #fff2c2;
+  /* High-contrast Kawaii Creamy Pixel Accents */
+  --px-butter: #ffd859;
+  --px-butter-ink: #241b36;
+  --px-mint: #76ebb3;
+  --px-mint-deep: #1b6845;
+  --px-mint-bg: #e1faec;
+  --px-coral: #ff828e;
+  --px-coral-deep: #9c2b3c;
+  --px-coral-bg: #ffe7ea;
+  --px-sky: #7bd0ff;
+  --px-sky-deep: #17557d;
+  --px-sky-bg: #e4f5ff;
+  --px-lilac: #ccb2ff;
+  --px-lilac-bg: #f3ecff;
+  --px-amber-bg: #fff3c7;
   --px-amber-deep: #7a4f06;
 
-  --px-radius: 10px;
-  --px-radius-lg: 14px;
-  --px-radius-sm: 7px;
+  --px-radius: 12px;
+  --px-radius-lg: 16px;
+  --px-radius-sm: 9px;
 
   color: var(--px-ink);
   background: var(--px-shell);
 }
 
 html[data-theme='dark'] {
-  /* Dark Mode: Midnight Creamy Arcade (High Contrast, Cozy) */
-  --px-shell: #0b0a15;
+  /* Dark Mode: Cozy Midnight Kawaii Arcade */
+  --px-shell: #0c0b17;
   --px-shell-dot: rgba(250, 240, 214, 0.06);
-  --px-bg: #151426;
+  --px-bg: #161529;
   --px-bg-dot: rgba(250, 240, 214, 0.045);
-  --px-card: #21203a;
-  --px-card-alt: #2b2949;
-  --px-card-hover: #323054;
+  --px-bg-cloud: #2a284b;
+  --px-bg-cloud-shade: #1e1c38;
+  --px-card: #22213d;
+  --px-card-alt: #2d2b4e;
+  --px-card-hover: #353359;
   --px-ink: #faf2df;
-  --px-ink-strong: #fff9ec;
-  --px-muted: #c2b9d6;
-  --px-border: #f0e3c3;
-  --px-border-soft: #56507d;
-  --px-shadow: #06050d;
-  --px-shadow-soft: #0a0914;
-  --px-bevel: rgba(255, 248, 228, 0.12);
+  --px-ink-strong: #fffaf0;
+  --px-muted: #c4bad8;
+  --px-border: #f2e5c6;
+  --px-border-soft: #5c5685;
+  --px-shadow: #070610;
+  --px-shadow-soft: #0c0a17;
+  --px-bevel: rgba(255, 248, 228, 0.14);
 
-  --px-butter: #ffd44d;
-  --px-butter-ink: #181326;
-  --px-mint: #72f2b5;
+  --px-butter: #ffd859;
+  --px-butter-ink: #1a1428;
+  --px-mint: #7af2ba;
   --px-mint-deep: #113022;
-  --px-mint-bg: #1c3a2f;
-  --px-coral: #ff857a;
-  --px-coral-deep: #38141a;
-  --px-coral-bg: #3b2029;
-  --px-sky: #73d2ff;
+  --px-mint-bg: #1d3c31;
+  --px-coral: #ff8c98;
+  --px-coral-deep: #38141c;
+  --px-coral-bg: #3e212b;
+  --px-sky: #7ed4ff;
   --px-sky-deep: #112a3d;
-  --px-sky-bg: #1b3145;
-  --px-lilac: #c8abff;
-  --px-lilac-bg: #2e254a;
-  --px-amber-bg: #3b3019;
-  --px-amber-deep: #ffe082;
+  --px-sky-bg: #1c3348;
+  --px-lilac: #d0b5ff;
+  --px-lilac-bg: #312750;
+  --px-amber-bg: #3d321a;
+  --px-amber-deep: #ffe285;
 
   color: var(--px-ink);
   background: var(--px-shell);
@@ -2910,80 +2914,7 @@ html[data-theme='dark'] .add-sheet .import-batch-tool--pro .import-template-btn 
   }
 }
 
-/* ---------- 60fps Silky-Smooth GPU Transition Overrides (Zero 3D Perspective / Layout Thrash) ---------- */
-.phone :is(
-  .surface-forward-enter-active,
-  .surface-forward-leave-active,
-  .surface-back-enter-active,
-  .surface-back-leave-active
-) {
-  animation: none !important;
-  transition: transform 240ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease !important;
-  will-change: transform, opacity;
-}
-.phone .surface-forward-enter-from { opacity: 0 !important; transform: translate3d(26px, 0, 0) !important; }
-.phone .surface-forward-leave-to { opacity: 0 !important; transform: translate3d(-18px, 0, 0) !important; }
-.phone .surface-back-enter-from { opacity: 0 !important; transform: translate3d(-26px, 0, 0) !important; }
-.phone .surface-back-leave-to { opacity: 0 !important; transform: translate3d(18px, 0, 0) !important; }
-
-.phone .surface-piece,
-.phone .settings-piece,
-.phone .library-row {
-  animation: none !important;
-  animation-delay: 0ms !important;
-}
-
-.phone :is(.settings-shell-enter-active, .settings-shell-leave-active) {
-  animation: none !important;
-  transition: transform 230ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease !important;
-  will-change: transform, opacity;
-}
-.phone .settings-shell-enter-from,
-.phone .settings-shell-leave-to {
-  opacity: 0 !important;
-  transform: translate3d(32px, 0, 0) !important;
-}
-
-.phone :is(
-  .settings-forward-enter-active,
-  .settings-forward-leave-active,
-  .settings-back-enter-active,
-  .settings-back-leave-active
-) {
-  animation: none !important;
-  transition: transform 210ms cubic-bezier(.22, 1, .36, 1), opacity 150ms ease !important;
-  will-change: transform, opacity;
-}
-.phone .settings-forward-enter-from { opacity: 0 !important; transform: translate3d(24px, 0, 0) !important; }
-.phone .settings-forward-leave-to { opacity: 0 !important; transform: translate3d(-14px, 0, 0) !important; }
-.phone .settings-back-enter-from { opacity: 0 !important; transform: translate3d(-24px, 0, 0) !important; }
-.phone .settings-back-leave-to { opacity: 0 !important; transform: translate3d(14px, 0, 0) !important; }
-
-/* Snappy Add Sheet Open/Close (200ms GPU instead of 560ms gravity) */
-.phone .add-sheet {
-  animation: px-sheet-in 210ms cubic-bezier(.22, 1, .36, 1) both !important;
-  contain: layout paint;
-}
-.phone .add-sheet.expanded:not(.closing) {
-  animation: px-sheet-expand 220ms cubic-bezier(.22, 1, .36, 1) both !important;
-}
-.phone .add-sheet.closing {
-  animation: px-sheet-out 180ms ease-in both !important;
-}
-.phone .add-sheet.expanded:not(.closing) > *:not(.sheet-handle) {
-  animation: none !important;
-}
-@keyframes px-sheet-in {
-  from { opacity: 0; transform: translate3d(0, 32px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-@keyframes px-sheet-expand {
-  from { opacity: 0.92; transform: translate3d(0, 28%, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-@keyframes px-sheet-out {
-  to { opacity: 0; transform: translate3d(0, 36px, 0); }
-}
+/* Legacy flattened block removed — replaced below by Expressive 60fps GPU Motion System */
 
 /* Zero layout-thrash transitions for Library expand, search reveal, watched fields & card swap */
 .library-expand-enter-active,
@@ -4685,4 +4616,1118 @@ html[data-theme='dark'] .htb-quick-feeling span {
   0% { transform: rotate(-14deg) scale(1.06); }
   50% { transform: rotate(14deg) scale(1.1); }
   100% { transform: rotate(-14deg) scale(1.06); }
+}
+
+/* ---------- Arcade Cinema Reel Gacha Draw Modal (60fps GPU) ---------- */
+.gacha-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 63;
+  display: grid;
+  place-items: center;
+  padding: 20px 16px;
+  background: rgba(12, 10, 24, 0.78);
+  perspective: 960px;
+}
+.gacha-machine {
+  position: relative;
+  width: min(352px, 100%);
+  overflow: hidden;
+  border: 2.5px solid var(--px-border);
+  border-radius: 18px;
+  background-color: var(--px-bg);
+  background-image: radial-gradient(var(--px-bg-dot) 1.2px, transparent 1.2px);
+  background-size: 12px 12px;
+  box-shadow: 8px 8px 0 var(--px-shadow);
+  will-change: transform, opacity;
+}
+.gacha-machine.is-revealed {
+  animation: gacha-win-shake 360ms cubic-bezier(.22, 1.35, .36, 1) both;
+}
+.gacha-chrome {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 8px 12px;
+  border-bottom: 2px solid var(--px-border);
+  background: var(--px-lilac);
+  color: #1b152d;
+}
+.gacha-machine.is-revealed .gacha-chrome {
+  background: var(--px-butter);
+  color: var(--px-butter-ink);
+}
+.gacha-chrome__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: ui-monospace, 'Cascadia Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+}
+.gacha-chrome__pool {
+  margin-left: auto;
+  padding: 2px 6px;
+  border: 1.5px solid var(--px-border);
+  border-radius: 5px;
+  background: var(--px-card);
+  color: var(--px-ink-strong);
+  font-size: 8px;
+  font-weight: 900;
+}
+.gacha-close {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid var(--px-border);
+  border-radius: 7px;
+  background: var(--px-coral);
+  color: #210d12;
+  box-shadow: 2px 2px 0 var(--px-shadow);
+}
+.gacha-close:active {
+  transform: translate3d(1px, 1px, 0);
+}
+
+.gacha-marquee {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 5px 10px;
+  border-bottom: 2px dashed var(--px-border-soft);
+  background: var(--px-card-alt);
+}
+.gacha-marquee i {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--px-border);
+  border-radius: 3px;
+  display: block;
+  animation: gacha-bulb-blink 420ms ease-in-out infinite alternate;
+}
+.gacha-marquee i:nth-child(4n+1) { background: #ff7a6e; animation-delay: 0ms; }
+.gacha-marquee i:nth-child(4n+2) { background: #ffd44d; animation-delay: 110ms; }
+.gacha-marquee i:nth-child(4n+3) { background: #6be8a8; animation-delay: 220ms; }
+.gacha-marquee i:nth-child(4n+4) { background: #6dc8ff; animation-delay: 330ms; }
+.gacha-machine.is-revealed .gacha-marquee i {
+  animation-duration: 720ms;
+}
+
+.gacha-stage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 13px;
+  padding: 16px 14px 16px;
+  overflow: hidden;
+  perspective: 820px;
+}
+.gacha-rays {
+  position: absolute;
+  top: 126px;
+  left: 50%;
+  width: 340px;
+  height: 340px;
+  margin-top: -170px;
+  margin-left: -170px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 212, 77, 0.3) 0deg 14deg,
+    transparent 14deg 30deg
+  );
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.38) 58%, transparent 74%);
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.38) 58%, transparent 74%);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation:
+    px-celebration-rays-pop 520ms cubic-bezier(.16, 1.25, .36, 1) both,
+    px-celebration-rays-spin 10s linear 220ms infinite;
+}
+.gacha-ring {
+  position: absolute;
+  top: 126px;
+  left: 50%;
+  width: 140px;
+  height: 140px;
+  margin-top: -70px;
+  margin-left: -70px;
+  border: 3.5px solid var(--px-butter);
+  border-radius: 20px;
+  pointer-events: none;
+  opacity: 0;
+  animation: px-celebration-ring 760ms cubic-bezier(.14, .88, .28, 1) both;
+}
+.gacha-ring--second {
+  border-color: var(--px-mint);
+  border-style: dashed;
+  animation-delay: 120ms;
+}
+.gacha-confetti {
+  position: absolute;
+  top: 126px;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+  z-index: 4;
+}
+.gacha-confetti i {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--px-border);
+  border-radius: 2px;
+  background: var(--cf-color, #ffd44d);
+  opacity: 0;
+  animation: px-confetti-pop 1100ms cubic-bezier(.12, .9, .26, 1) var(--cf-delay, 0ms) both;
+}
+.gacha-confetti i:nth-child(even) { width: 13px; height: 7px; }
+.gacha-confetti i:nth-child(1)  { --cf-x: -148px; --cf-y: -86px; --cf-rot: -320deg; --cf-color: #ffd44d; --cf-delay: 0ms; }
+.gacha-confetti i:nth-child(2)  { --cf-x: -108px; --cf-y: -108px; --cf-rot: 290deg; --cf-color: #6be8a8; --cf-delay: 30ms; }
+.gacha-confetti i:nth-child(3)  { --cf-x: -54px;  --cf-y: -116px; --cf-rot: -260deg; --cf-color: #ff7a6e; --cf-delay: 15ms; }
+.gacha-confetti i:nth-child(4)  { --cf-x: 54px;   --cf-y: -116px; --cf-rot: 280deg; --cf-color: #6dc8ff; --cf-delay: 25ms; }
+.gacha-confetti i:nth-child(5)  { --cf-x: 112px;  --cf-y: -104px; --cf-rot: -300deg; --cf-color: #ffd44d; --cf-delay: 45ms; }
+.gacha-confetti i:nth-child(6)  { --cf-x: 150px;  --cf-y: -74px; --cf-rot: 340deg;  --cf-color: #c3a6ff; --cf-delay: 10ms; }
+.gacha-confetti i:nth-child(7)  { --cf-x: -158px; --cf-y: 12px;  --cf-rot: 250deg;  --cf-color: #6dc8ff; --cf-delay: 55ms; }
+.gacha-confetti i:nth-child(8)  { --cf-x: 158px;  --cf-y: 14px;  --cf-rot: -255deg; --cf-color: #6be8a8; --cf-delay: 50ms; }
+.gacha-confetti i:nth-child(9)  { --cf-x: -128px; --cf-y: 78px;  --cf-rot: -330deg; --cf-color: #ff7a6e; --cf-delay: 75ms; }
+.gacha-confetti i:nth-child(10) { --cf-x: 130px;  --cf-y: 80px;  --cf-rot: 330deg;  --cf-color: #ffd44d; --cf-delay: 70ms; }
+.gacha-confetti i:nth-child(11) { --cf-x: -70px;  --cf-y: 96px;  --cf-rot: 240deg;  --cf-color: #c3a6ff; --cf-delay: 90ms; }
+.gacha-confetti i:nth-child(12) { --cf-x: 72px;   --cf-y: 94px;  --cf-rot: -240deg; --cf-color: #ff7a6e; --cf-delay: 85ms; }
+.gacha-confetti i:nth-child(13) { --cf-x: -18px;  --cf-y: -124px; --cf-rot: 260deg; --cf-color: #6be8a8; --cf-delay: 40ms; }
+.gacha-confetti i:nth-child(14) { --cf-x: 22px;   --cf-y: -124px; --cf-rot: -260deg; --cf-color: #c3a6ff; --cf-delay: 45ms; }
+
+.gacha-status-pill {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border: 2px solid var(--px-border);
+  border-radius: 7px;
+  background: var(--px-card);
+  color: var(--px-ink-strong);
+  box-shadow: 2px 2px 0 var(--px-shadow);
+  font-size: 10px;
+  font-weight: 900;
+}
+.gacha-status-pill.is-win {
+  background: var(--px-mint);
+  color: #10281c;
+  animation: px-celebration-slam 440ms cubic-bezier(.16, 1.42, .34, 1) both;
+}
+.gacha-spin-icon {
+  animation: gacha-dice-spin 360ms linear infinite;
+}
+
+.gacha-reel-frame {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  min-height: 158px;
+  padding: 12px 14px;
+  overflow: hidden;
+  border: 2.5px solid var(--px-border);
+  border-radius: 14px;
+  background: var(--px-card);
+  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.08), 4px 4px 0 var(--px-shadow);
+  display: flex;
+  align-items: center;
+}
+.gacha-reel-frame.is-revealed {
+  border-color: var(--px-border);
+  box-shadow: 5px 5px 0 var(--px-shadow);
+}
+.gacha-reel-pointer {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  transform: translateY(-50%);
+  color: var(--px-coral);
+  font-size: 10px;
+  font-weight: 900;
+  pointer-events: none;
+}
+.gacha-reel-pointer--left { left: 3px; }
+.gacha-reel-pointer--right { right: 3px; }
+
+.gacha-reel-card {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 0 4px;
+}
+.gacha-reel-card.is-tick-card {
+  animation: gacha-reel-drop 95ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.gacha-reel-card.is-win-card {
+  cursor: pointer;
+  animation: gacha-win-reveal 620ms cubic-bezier(.16, 1.32, .32, 1) both;
+}
+.gacha-poster {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 126px;
+  padding: 5px;
+  overflow: hidden;
+  border: 2px solid var(--px-border);
+  border-radius: 10px;
+  background-color: #1c1a2e;
+  box-shadow: 3px 3px 0 var(--px-shadow);
+  color: #fff9ec;
+  font-size: 10px;
+  font-weight: 900;
+  text-align: center;
+}
+.gacha-reel-card.is-win-card .gacha-poster {
+  animation: gacha-poster-flip 740ms cubic-bezier(.16, 1.28, .32, 1) both;
+}
+.gacha-poster img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.gacha-sheen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.gacha-sheen::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: -65%;
+  width: 48%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.78), transparent);
+  animation: px-celebration-sheen 720ms cubic-bezier(.22, 1, .36, 1) 340ms both;
+}
+
+.gacha-card-meta {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+}
+.gacha-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.gacha-card-meta h3 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--px-ink-strong);
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.22;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gacha-card-meta p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--px-muted);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.48;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.gacha-actions {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  width: 100%;
+}
+.gacha-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 40px;
+  padding: 0 10px;
+  border: 2px solid var(--px-border);
+  border-radius: var(--px-radius-sm);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), 3px 3px 0 var(--px-shadow);
+  font-size: 11px;
+  font-weight: 900;
+}
+.gacha-actions button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.gacha-actions button:not(:disabled):active {
+  transform: translate3d(2px, 2px, 0);
+}
+.gacha-reroll-btn {
+  background: var(--px-lilac);
+  color: #1b152d;
+}
+.gacha-detail-btn {
+  background: var(--px-butter);
+  color: var(--px-butter-ink);
+}
+
+.gacha-modal-enter-active,
+.gacha-modal-leave-active {
+  transition: opacity 200ms ease;
+}
+.gacha-modal-enter-from,
+.gacha-modal-leave-to {
+  opacity: 0;
+}
+.gacha-modal-enter-active .gacha-machine {
+  animation: gacha-machine-in 440ms cubic-bezier(.18, 1.26, .34, 1) both;
+}
+.gacha-modal-leave-active .gacha-machine {
+  animation: gacha-machine-out 200ms ease both;
+}
+
+@keyframes gacha-machine-in {
+  0% { opacity: 0; transform: translate3d(0, 44px, 0) scale(0.76) rotateZ(-8deg); }
+  65% { opacity: 1; transform: translate3d(0, -6px, 0) scale(1.04) rotateZ(2deg); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotateZ(0deg); }
+}
+@keyframes gacha-machine-out {
+  to { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.9); }
+}
+@keyframes gacha-bulb-blink {
+  0% { opacity: 0.35; transform: scale(0.86); }
+  100% { opacity: 1; transform: scale(1.12); }
+}
+@keyframes gacha-dice-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes gacha-reel-drop {
+  0% { opacity: 0.35; transform: translate3d(0, -28px, 0) scale(0.95); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes gacha-win-reveal {
+  0% { transform: scale(0.84) rotateZ(-4deg); }
+  55% { transform: scale(1.06) rotateZ(2deg); }
+  100% { transform: scale(1) rotateZ(0deg); }
+}
+@keyframes gacha-poster-flip {
+  0% { transform: rotateY(-360deg) scale(0.65); }
+  65% { transform: rotateY(16deg) scale(1.1); }
+  100% { transform: rotateY(0deg) scale(1); }
+}
+@keyframes gacha-win-shake {
+  0% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-4px, -3px, 0) rotateZ(-1.2deg); }
+  55% { transform: translate3d(4px, 2px, 0) rotateZ(1.2deg); }
+  80% { transform: translate3d(-2px, 0, 0) rotateZ(-0.4deg); }
+  100% { transform: translate3d(0, 0, 0) rotateZ(0deg); }
+}
+
+/* ---------- 3-Tier 60fps GPU Motion System: HIGH / MEDIUM / LOW ---------- */
+:root {
+  --ease-silky: cubic-bezier(.16, 1, .3, 1);
+  --ease-spring: cubic-bezier(.18, 1.28, .32, 1);
+  --ease-bounce: cubic-bezier(.22, 1.38, .36, 1);
+  --ease-exit: cubic-bezier(.45, 0, .82, .35);
+}
+
+/* Shared Base: Zero box-shadow / layout-thrashing transitions across all tiers */
+.phone button:not(:disabled) {
+  transition:
+    transform 140ms var(--ease-silky),
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
+}
+.notice-stack-move,
+.source-card-order-move,
+.category-order-move,
+.detail-order-move {
+  transition: transform 260ms var(--ease-silky) !important;
+}
+.status-cycle-enter-active,
+.status-cycle-leave-active,
+.profile-color-panel-enter-active,
+.profile-color-panel-leave-active,
+.theme-label-enter-active,
+.theme-label-leave-active {
+  transition: opacity 160ms ease, transform 220ms var(--ease-silky) !important;
+}
+
+/* ==========================================================================
+   TIER 1 · HIGH (.motion-high): Expressive Tilted Deck + Staggered Spring
+   ========================================================================== */
+.phone.motion-high :is(
+  .surface-forward-enter-active,
+  .surface-forward-leave-active,
+  .surface-back-enter-active,
+  .surface-back-leave-active
+) {
+  animation: none !important;
+  transition: transform 380ms var(--ease-silky), opacity 260ms ease !important;
+  will-change: transform, opacity;
+}
+.phone.motion-high .surface-forward-enter-from {
+  opacity: 0 !important;
+  transform: translate3d(68%, 0, 0) rotate(2.4deg) scale(0.95) !important;
+}
+.phone.motion-high .surface-forward-leave-to {
+  opacity: 0 !important;
+  transform: translate3d(-40%, 0, 0) rotate(-1.6deg) scale(0.96) !important;
+}
+.phone.motion-high .surface-back-enter-from {
+  opacity: 0 !important;
+  transform: translate3d(-68%, 0, 0) rotate(-2.4deg) scale(0.95) !important;
+}
+.phone.motion-high .surface-back-leave-to {
+  opacity: 0 !important;
+  transform: translate3d(40%, 0, 0) rotate(1.6deg) scale(0.96) !important;
+}
+.phone.motion-high .surface-forward-enter-active .surface-piece {
+  animation: px-piece-in-right 380ms var(--ease-spring) calc(35ms + var(--piece-order, 0) * 48ms) both !important;
+}
+.phone.motion-high .surface-back-enter-active .surface-piece {
+  animation: px-piece-in-left 380ms var(--ease-spring) calc(35ms + var(--piece-order, 0) * 48ms) both !important;
+}
+.phone.motion-high .library-row {
+  animation: px-lib-row-pop 340ms var(--ease-spring) calc(var(--row-order, 0) * 32ms) both !important;
+  transition: transform 180ms var(--ease-spring), background-color 150ms ease !important;
+}
+
+.phone.motion-high :is(.settings-shell-enter-active, .settings-shell-leave-active) {
+  animation: none !important;
+  transition: transform 380ms var(--ease-silky), opacity 240ms ease !important;
+  will-change: transform, opacity;
+}
+.phone.motion-high .settings-shell-enter-from {
+  opacity: 0 !important;
+  transform: translate3d(82%, 18px, 0) rotate(3deg) scale(0.94) !important;
+}
+.phone.motion-high .settings-shell-leave-to {
+  opacity: 0 !important;
+  transform: translate3d(56%, 12px, 0) rotate(2deg) scale(0.96) !important;
+}
+.phone.motion-high :is(
+  .settings-forward-enter-active,
+  .settings-forward-leave-active,
+  .settings-back-enter-active,
+  .settings-back-leave-active
+) {
+  animation: none !important;
+  transition: transform 320ms var(--ease-silky), opacity 220ms ease !important;
+  will-change: transform, opacity;
+}
+.phone.motion-high .settings-forward-enter-from {
+  opacity: 0 !important;
+  transform: translate3d(54%, 0, 0) rotate(1.8deg) scale(0.96) !important;
+}
+.phone.motion-high .settings-forward-leave-to {
+  opacity: 0 !important;
+  transform: translate3d(-32%, 0, 0) rotate(-1.2deg) scale(0.97) !important;
+}
+.phone.motion-high .settings-back-enter-from {
+  opacity: 0 !important;
+  transform: translate3d(-54%, 0, 0) rotate(-1.8deg) scale(0.96) !important;
+}
+.phone.motion-high .settings-back-leave-to {
+  opacity: 0 !important;
+  transform: translate3d(32%, 0, 0) rotate(1.2deg) scale(0.97) !important;
+}
+.phone.motion-high .settings-forward-enter-active .settings-piece {
+  animation: px-piece-in-right 340ms var(--ease-spring) calc(30ms + var(--settings-order, 0) * 40ms) both !important;
+}
+.phone.motion-high .settings-back-enter-active .settings-piece {
+  animation: px-piece-in-left 340ms var(--ease-spring) calc(30ms + var(--settings-order, 0) * 40ms) both !important;
+}
+
+.phone.motion-high .nav-island::before {
+  transition: transform 340ms var(--ease-bounce), background-color 200ms ease !important;
+}
+.phone.motion-high .nav-island button img {
+  transition: transform 260ms var(--ease-bounce);
+}
+.phone.motion-high .nav-island button.selected img {
+  transform: scale(1.13) rotate(-5deg);
+}
+.phone.motion-high .row-action {
+  transition: transform 260ms var(--ease-bounce), background-color 150ms ease !important;
+}
+.phone.motion-high .category-modal-enter-active .category-sheet,
+.phone.motion-high .category-sheet {
+  animation: px-cat-sheet-in 380ms var(--ease-spring) both !important;
+}
+.phone.motion-high .category-modal-leave-active .category-sheet {
+  animation: px-cat-sheet-out 220ms var(--ease-exit) both !important;
+}
+.phone.motion-high .add-sheet {
+  animation: px-sheet-in 360ms var(--ease-spring) both !important;
+  contain: layout paint;
+}
+.phone.motion-high .add-sheet.expanded:not(.closing) {
+  animation: px-sheet-expand 380ms var(--ease-spring) both !important;
+}
+.phone.motion-high .add-sheet.closing {
+  animation: px-sheet-out 220ms var(--ease-exit) both !important;
+}
+.phone.motion-high :is(.media-menu-enter-active, .year-menu-enter-active, .type-tray-enter-active) {
+  animation: none !important;
+  transition: opacity 200ms ease, transform 300ms var(--ease-bounce) !important;
+}
+.phone.motion-high :is(.media-menu-leave-active, .year-menu-leave-active, .type-tray-leave-active) {
+  animation: none !important;
+  transition: opacity 150ms ease, transform 180ms var(--ease-exit) !important;
+}
+.phone.motion-high :is(.media-menu-enter-from, .media-menu-leave-to, .year-menu-enter-from, .year-menu-leave-to, .type-tray-enter-from, .type-tray-leave-to) {
+  opacity: 0 !important;
+  transform: translate3d(0, -14px, 0) scale(0.84) rotate(-2deg) !important;
+}
+.phone.motion-high .date-dock {
+  transition: width 300ms var(--ease-spring), height 300ms var(--ease-spring), background-color 180ms ease !important;
+}
+.phone.motion-high .tmdb-modal-enter-active .tmdb-detail-modal,
+.phone.motion-high .date-calendar-enter-active .tmdb-date-calendar,
+.phone.motion-high .htb-quick-modal-enter-active .htb-quick-card {
+  animation: px-modal-spring-in 360ms var(--ease-bounce) both !important;
+}
+.phone.motion-high .tmdb-modal-leave-active .tmdb-detail-modal,
+.phone.motion-high .date-calendar-leave-active .tmdb-date-calendar,
+.phone.motion-high .htb-quick-modal-leave-active .htb-quick-card {
+  animation: px-modal-spring-out 190ms var(--ease-exit) both !important;
+}
+.phone.motion-high .tmdb-result-item {
+  animation: px-row-glide 320ms var(--ease-spring) both !important;
+  animation-delay: min(calc(var(--result-delay, 0ms) * 0.65), 220ms) !important;
+}
+.phone.motion-high .notice-stack-enter-active {
+  transition: opacity 200ms ease, transform 320ms var(--ease-bounce) !important;
+}
+
+/* ==========================================================================
+   TIER 2 · MEDIUM (.motion-medium): Balanced & Crisp Horizontal Glide
+   ========================================================================== */
+.phone.motion-medium :is(
+  .surface-forward-enter-active,
+  .surface-forward-leave-active,
+  .surface-back-enter-active,
+  .surface-back-leave-active
+) {
+  animation: none !important;
+  transition: transform 280ms var(--ease-silky), opacity 210ms ease !important;
+  will-change: transform, opacity;
+}
+.phone.motion-medium .surface-forward-enter-from {
+  opacity: 0 !important;
+  transform: translate3d(38%, 0, 0) scale(0.985) !important;
+}
+.phone.motion-medium .surface-forward-leave-to {
+  opacity: 0 !important;
+  transform: translate3d(-22%, 0, 0) scale(0.99) !important;
+}
+.phone.motion-medium .surface-back-enter-from {
+  opacity: 0 !important;
+  transform: translate3d(-38%, 0, 0) scale(0.985) !important;
+}
+.phone.motion-medium .surface-back-leave-to {
+  opacity: 0 !important;
+  transform: translate3d(22%, 0, 0) scale(0.99) !important;
+}
+.phone.motion-medium .surface-piece {
+  animation: none !important;
+}
+.phone.motion-medium .library-row {
+  animation: px-med-row-in 220ms var(--ease-silky) calc(var(--row-order, 0) * 18ms) both !important;
+  transition: transform 160ms var(--ease-silky), background-color 150ms ease !important;
+}
+
+.phone.motion-medium :is(.settings-shell-enter-active, .settings-shell-leave-active) {
+  animation: none !important;
+  transition: transform 270ms var(--ease-silky), opacity 200ms ease !important;
+  will-change: transform, opacity;
+}
+.phone.motion-medium .settings-shell-enter-from {
+  opacity: 0 !important;
+  transform: translate3d(44%, 0, 0) !important;
+}
+.phone.motion-medium .settings-shell-leave-to {
+  opacity: 0 !important;
+  transform: translate3d(30%, 0, 0) !important;
+}
+.phone.motion-medium :is(
+  .settings-forward-enter-active,
+  .settings-forward-leave-active,
+  .settings-back-enter-active,
+  .settings-back-leave-active
+) {
+  animation: none !important;
+  transition: transform 240ms var(--ease-silky), opacity 180ms ease !important;
+  will-change: transform, opacity;
+}
+.phone.motion-medium .settings-forward-enter-from { opacity: 0 !important; transform: translate3d(30%, 0, 0) !important; }
+.phone.motion-medium .settings-forward-leave-to { opacity: 0 !important; transform: translate3d(-18%, 0, 0) !important; }
+.phone.motion-medium .settings-back-enter-from { opacity: 0 !important; transform: translate3d(-30%, 0, 0) !important; }
+.phone.motion-medium .settings-back-leave-to { opacity: 0 !important; transform: translate3d(18%, 0, 0) !important; }
+.phone.motion-medium .settings-piece {
+  animation: none !important;
+}
+
+.phone.motion-medium .nav-island::before {
+  transition: transform 250ms cubic-bezier(.22, 1.15, .36, 1), background-color 180ms ease !important;
+}
+.phone.motion-medium .nav-island button img {
+  transition: transform 200ms var(--ease-silky);
+}
+.phone.motion-medium .nav-island button.selected img {
+  transform: scale(1.06);
+}
+.phone.motion-medium .category-modal-enter-active .category-sheet,
+.phone.motion-medium .category-sheet {
+  animation: px-med-sheet-in 260ms var(--ease-silky) both !important;
+}
+.phone.motion-medium .category-modal-leave-active .category-sheet {
+  animation: px-cat-sheet-out 180ms var(--ease-exit) both !important;
+}
+.phone.motion-medium .add-sheet,
+.phone.motion-medium .add-sheet.expanded:not(.closing) {
+  animation: px-med-sheet-in 250ms var(--ease-silky) both !important;
+  contain: layout paint;
+}
+.phone.motion-medium .add-sheet.closing {
+  animation: px-med-sheet-out 180ms var(--ease-exit) both !important;
+}
+.phone.motion-medium :is(.media-menu-enter-active, .year-menu-enter-active, .type-tray-enter-active) {
+  animation: none !important;
+  transition: opacity 170ms ease, transform 210ms var(--ease-silky) !important;
+}
+.phone.motion-medium :is(.media-menu-leave-active, .year-menu-leave-active, .type-tray-leave-active) {
+  animation: none !important;
+  transition: opacity 130ms ease, transform 150ms var(--ease-exit) !important;
+}
+.phone.motion-medium :is(.media-menu-enter-from, .media-menu-leave-to, .year-menu-enter-from, .year-menu-leave-to, .type-tray-enter-from, .type-tray-leave-to) {
+  opacity: 0 !important;
+  transform: translate3d(0, -8px, 0) scale(0.93) !important;
+}
+.phone.motion-medium .date-dock {
+  transition: width 230ms var(--ease-silky), height 230ms var(--ease-silky), background-color 160ms ease !important;
+}
+.phone.motion-medium .tmdb-modal-enter-active .tmdb-detail-modal,
+.phone.motion-medium .date-calendar-enter-active .tmdb-date-calendar,
+.phone.motion-medium .htb-quick-modal-enter-active .htb-quick-card {
+  animation: px-med-modal-in 240ms var(--ease-silky) both !important;
+}
+.phone.motion-medium .tmdb-modal-leave-active .tmdb-detail-modal,
+.phone.motion-medium .date-calendar-leave-active .tmdb-date-calendar,
+.phone.motion-medium .htb-quick-modal-leave-active .htb-quick-card {
+  animation: px-med-modal-out 160ms var(--ease-exit) both !important;
+}
+.phone.motion-medium .tmdb-result-item {
+  animation: px-med-row-in 210ms var(--ease-silky) both !important;
+  animation-delay: min(calc(var(--result-delay, 0ms) * 0.4), 110ms) !important;
+}
+.phone.motion-medium .celebration-modal-enter-active .watched-celebration-modal {
+  animation: px-celebration-in-med 640ms cubic-bezier(.18, 1.15, .32, 1) both !important;
+}
+.phone.motion-medium .celebration-poster {
+  animation-duration: 640ms !important;
+}
+
+/* ==========================================================================
+   TIER 3 · LOW (.motion-low): Minimal Silky Page Transitions (Zero Bounce)
+   ========================================================================== */
+.phone.motion-low :is(
+  .surface-forward-enter-active,
+  .surface-forward-leave-active,
+  .surface-back-enter-active,
+  .surface-back-leave-active
+) {
+  animation: none !important;
+  transition: transform 190ms var(--ease-silky), opacity 160ms ease !important;
+  will-change: transform, opacity;
+}
+.phone.motion-low .surface-forward-enter-from {
+  opacity: 0 !important;
+  transform: translate3d(18px, 0, 0) !important;
+}
+.phone.motion-low .surface-forward-leave-to {
+  opacity: 0 !important;
+  transform: translate3d(-12px, 0, 0) !important;
+}
+.phone.motion-low .surface-back-enter-from {
+  opacity: 0 !important;
+  transform: translate3d(-18px, 0, 0) !important;
+}
+.phone.motion-low .surface-back-leave-to {
+  opacity: 0 !important;
+  transform: translate3d(12px, 0, 0) !important;
+}
+.phone.motion-low .surface-piece,
+.phone.motion-low .settings-piece,
+.phone.motion-low .library-row,
+.phone.motion-low .tmdb-result-item {
+  animation: none !important;
+  animation-delay: 0ms !important;
+}
+
+.phone.motion-low :is(.settings-shell-enter-active, .settings-shell-leave-active) {
+  animation: none !important;
+  transition: transform 180ms var(--ease-silky), opacity 150ms ease !important;
+}
+.phone.motion-low .settings-shell-enter-from,
+.phone.motion-low .settings-shell-leave-to {
+  opacity: 0 !important;
+  transform: translate3d(20px, 0, 0) !important;
+}
+.phone.motion-low :is(
+  .settings-forward-enter-active,
+  .settings-forward-leave-active,
+  .settings-back-enter-active,
+  .settings-back-leave-active
+) {
+  animation: none !important;
+  transition: transform 170ms var(--ease-silky), opacity 140ms ease !important;
+}
+.phone.motion-low .settings-forward-enter-from { opacity: 0 !important; transform: translate3d(16px, 0, 0) !important; }
+.phone.motion-low .settings-forward-leave-to { opacity: 0 !important; transform: translate3d(-10px, 0, 0) !important; }
+.phone.motion-low .settings-back-enter-from { opacity: 0 !important; transform: translate3d(-16px, 0, 0) !important; }
+.phone.motion-low .settings-back-leave-to { opacity: 0 !important; transform: translate3d(10px, 0, 0) !important; }
+
+.phone.motion-low .nav-island::before {
+  transition: transform 180ms var(--ease-silky), background-color 140ms ease !important;
+}
+.phone.motion-low .nav-island button.selected img {
+  transform: none;
+}
+.phone.motion-low .row-action {
+  transition: transform 160ms var(--ease-silky) !important;
+}
+.phone.motion-low .category-modal-enter-active .category-sheet,
+.phone.motion-low .category-sheet,
+.phone.motion-low .add-sheet,
+.phone.motion-low .add-sheet.expanded:not(.closing) {
+  animation: px-low-sheet-in 170ms var(--ease-silky) both !important;
+}
+.phone.motion-low .category-modal-leave-active .category-sheet,
+.phone.motion-low .add-sheet.closing {
+  animation: px-low-sheet-out 130ms ease both !important;
+}
+.phone.motion-low :is(.media-menu-enter-active, .year-menu-enter-active, .type-tray-enter-active) {
+  animation: none !important;
+  transition: opacity 130ms ease, transform 140ms var(--ease-silky) !important;
+}
+.phone.motion-low :is(.media-menu-leave-active, .year-menu-leave-active, .type-tray-leave-active) {
+  animation: none !important;
+  transition: opacity 100ms ease, transform 110ms ease !important;
+}
+.phone.motion-low :is(.media-menu-enter-from, .media-menu-leave-to, .year-menu-enter-from, .year-menu-leave-to, .type-tray-enter-from, .type-tray-leave-to) {
+  opacity: 0 !important;
+  transform: translate3d(0, -4px, 0) !important;
+}
+.phone.motion-low .date-dock {
+  transition: width 160ms var(--ease-silky), height 160ms var(--ease-silky) !important;
+}
+.phone.motion-low .tmdb-modal-enter-active .tmdb-detail-modal,
+.phone.motion-low .date-calendar-enter-active .tmdb-date-calendar,
+.phone.motion-low .htb-quick-modal-enter-active .htb-quick-card,
+.phone.motion-low .celebration-modal-enter-active .watched-celebration-modal,
+.phone.motion-low .gacha-modal-enter-active .gacha-machine {
+  animation: px-low-modal-in 180ms var(--ease-silky) both !important;
+}
+.phone.motion-low .tmdb-modal-leave-active .tmdb-detail-modal,
+.phone.motion-low .date-calendar-leave-active .tmdb-date-calendar,
+.phone.motion-low .htb-quick-modal-leave-active .htb-quick-card,
+.phone.motion-low .celebration-modal-leave-active .watched-celebration-modal,
+.phone.motion-low .gacha-modal-leave-active .gacha-machine {
+  animation: px-low-modal-out 130ms ease both !important;
+}
+.phone.motion-low .celebration-poster,
+.phone.motion-low .celebration-trophy,
+.phone.motion-low .celebration-copy > *,
+.phone.motion-low .celebration-actions,
+.phone.motion-low .gacha-machine.is-revealed,
+.phone.motion-low .gacha-reel-card.is-win-card,
+.phone.motion-low .gacha-reel-card.is-win-card .gacha-poster {
+  animation: none !important;
+}
+.phone.motion-low :is(.htb-slide-next-enter-active, .htb-slide-next-leave-active, .htb-slide-prev-enter-active, .htb-slide-prev-leave-active) {
+  transition: transform 160ms var(--ease-silky), opacity 130ms ease !important;
+}
+.phone.motion-low .htb-slide-next-enter-from { opacity: 0; transform: translate3d(20px, 0, 0); }
+.phone.motion-low .htb-slide-next-leave-to { opacity: 0; transform: translate3d(-20px, 0, 0); }
+.phone.motion-low .htb-slide-prev-enter-from { opacity: 0; transform: translate3d(-20px, 0, 0); }
+.phone.motion-low .htb-slide-prev-leave-to { opacity: 0; transform: translate3d(20px, 0, 0); }
+
+/* Shared Modal/Backdrop Fade Timing */
+.category-modal-enter-active,
+.category-modal-leave-active,
+.tmdb-modal-enter-active,
+.date-calendar-enter-active,
+.record-editor-enter-active,
+.htb-quick-modal-enter-active {
+  transition: opacity 200ms ease !important;
+}
+.tmdb-modal-leave-active,
+.date-calendar-leave-active,
+.record-editor-leave-active,
+.htb-quick-modal-leave-active {
+  transition: opacity 150ms ease !important;
+}
+.category-modal-enter-from,
+.category-modal-leave-to {
+  opacity: 0 !important;
+}
+
+/* Keyframes for All 3 Tiers */
+@keyframes px-piece-in-right {
+  from { opacity: 0; transform: translate3d(44px, 14px, 0) rotate(1.4deg) scale(0.95); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+}
+@keyframes px-piece-in-left {
+  from { opacity: 0; transform: translate3d(-44px, 14px, 0) rotate(-1.4deg) scale(0.95); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+}
+@keyframes px-lib-row-pop {
+  from { opacity: 0; transform: translate3d(0, 24px, 0) scale(0.94) rotate(-0.9deg); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+}
+@keyframes px-cat-sheet-in {
+  0% { opacity: 0; transform: translate3d(0, 92%, 0) scale(0.92) rotate(-1.4deg); }
+  70% { opacity: 1; transform: translate3d(0, -6px, 0) scale(1.01) rotate(0.4deg); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+}
+@keyframes px-cat-sheet-out {
+  to { opacity: 0; transform: translate3d(0, 64%, 0) scale(0.96); }
+}
+@keyframes px-sheet-in {
+  0% { opacity: 0; transform: translate3d(0, 80px, 0) scale(0.92) rotate(-1.5deg); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+}
+@keyframes px-sheet-expand {
+  0% { opacity: 0.7; transform: translate3d(0, 75%, 0) scale(0.94) rotate(-1.2deg); }
+  72% { opacity: 1; transform: translate3d(0, -6px, 0) scale(1.01) rotate(0.3deg); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+}
+@keyframes px-sheet-out {
+  to { opacity: 0; transform: translate3d(0, 68%, 0) scale(0.95) rotate(1deg); }
+}
+@keyframes px-modal-spring-in {
+  0% { opacity: 0; transform: translate3d(0, 38px, 0) scale(0.76) rotate(-4.5deg); }
+  68% { opacity: 1; transform: translate3d(0, -4px, 0) scale(1.04) rotate(1.1deg); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+}
+@keyframes px-modal-spring-out {
+  to { opacity: 0; transform: translate3d(0, 24px, 0) scale(0.86) rotate(3deg); }
+}
+@keyframes px-row-glide {
+  from { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.94) rotate(-0.8deg); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+}
+@keyframes px-med-row-in {
+  from { opacity: 0; transform: translate3d(0, 12px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes px-med-sheet-in {
+  from { opacity: 0.4; transform: translate3d(0, 40px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes px-med-sheet-out {
+  to { opacity: 0; transform: translate3d(0, 32px, 0); }
+}
+@keyframes px-med-modal-in {
+  from { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.9); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes px-med-modal-out {
+  to { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.94); }
+}
+@keyframes px-celebration-in-med {
+  0% { opacity: 0; transform: translate3d(0, 48px, 0) scale(0.58) rotateZ(-180deg); }
+  65% { opacity: 1; transform: translate3d(0, -6px, 0) scale(1.05) rotateZ(6deg); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotateZ(0deg); }
+}
+@keyframes px-low-sheet-in {
+  from { opacity: 0; transform: translate3d(0, 18px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes px-low-sheet-out {
+  to { opacity: 0; transform: translate3d(0, 14px, 0); }
+}
+@keyframes px-low-modal-in {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.97); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes px-low-modal-out {
+  to { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.98); }
+}
+
+/* ---------- Cozy Kawaii Pixel Backdrop Elements & Candy Polish ---------- */
+.home-surface--board,
+.library-surface {
+  background-image:
+    radial-gradient(circle at 12% 8%, rgba(255, 216, 89, 0.22), transparent 34%),
+    radial-gradient(circle at 90% 18%, rgba(123, 208, 255, 0.2), transparent 34%),
+    radial-gradient(circle at 86% 86%, rgba(255, 130, 142, 0.16), transparent 36%),
+    radial-gradient(circle at 14% 84%, rgba(118, 235, 179, 0.18), transparent 36%),
+    radial-gradient(var(--px-bg-dot) 1.3px, transparent 1.3px) !important;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 12px 12px !important;
+}
+html[data-theme='dark'] .home-surface--board,
+html[data-theme='dark'] .library-surface {
+  background-image:
+    radial-gradient(circle at 12% 8%, rgba(255, 216, 89, 0.1), transparent 36%),
+    radial-gradient(circle at 90% 18%, rgba(126, 212, 255, 0.11), transparent 36%),
+    radial-gradient(circle at 86% 86%, rgba(208, 181, 255, 0.11), transparent 38%),
+    radial-gradient(circle at 14% 84%, rgba(122, 242, 186, 0.09), transparent 38%),
+    radial-gradient(var(--px-bg-dot) 1.3px, transparent 1.3px) !important;
+}
+.home-surface--board > :not(.px-bg-decor),
+.library-surface > :not(.px-bg-decor) {
+  position: relative;
+  z-index: 2;
+}
+
+.px-bg-decor {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.px-bg-decor.is-subtle .px-bg-item {
+  opacity: 0.42;
+}
+.px-bg-item {
+  position: absolute;
+  display: block;
+  opacity: 0.72;
+  image-rendering: pixelated;
+}
+html[data-theme='dark'] .px-bg-item {
+  opacity: 0.55;
+}
+.px-bg-cloud-1 {
+  top: 22px;
+  left: -4px;
+  width: 58px;
+  height: 34px;
+}
+.px-bg-cloud-2 {
+  top: 210px;
+  right: -6px;
+  width: 52px;
+  height: 30px;
+}
+.px-bg-star-1 {
+  top: 64px;
+  right: 76px;
+  width: 14px;
+  height: 14px;
+  animation: px-twinkle 3.2s ease-in-out infinite;
+}
+.px-bg-star-2 {
+  top: 382px;
+  left: 4px;
+  width: 12px;
+  height: 12px;
+  animation: px-twinkle 3.8s ease-in-out 0.9s infinite;
+}
+.px-bg-star-3 {
+  bottom: 124px;
+  right: 6px;
+  width: 13px;
+  height: 13px;
+  animation: px-twinkle 3.5s ease-in-out 1.6s infinite;
+}
+.px-bg-heart {
+  top: 102px;
+  left: 168px;
+  width: 14px;
+  height: 12px;
+  opacity: 0.48;
+}
+.px-bg-ticket {
+  bottom: 78px;
+  left: 6px;
+  width: 34px;
+  height: 22px;
+  transform: rotate(-12deg);
+  opacity: 0.52;
+}
+.px-bg-reel {
+  bottom: 76px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  transform: rotate(10deg);
+  opacity: 0.5;
+}
+.phone.motion-low .px-bg-star-1,
+.phone.motion-low .px-bg-star-2,
+.phone.motion-low .px-bg-star-3 {
+  animation: none;
+}
+@keyframes px-twinkle {
+  0%, 100% { opacity: 0.38; transform: scale(0.88); }
+  50% { opacity: 0.88; transform: scale(1.1); }
+}
+
+/* Candy-Striped Progress Fill + Cozy Glossy Pixel Cards */
+.htb-bar__fill {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.24) 0 6px,
+      transparent 6px 12px
+    ),
+    linear-gradient(90deg, var(--px-butter), var(--px-mint)) !important;
+}
+.htb-progress,
+.htb-ticket,
+.htb-bento-card {
+  box-shadow: inset 0 2px 0 var(--px-bevel), 3px 3px 0 var(--px-shadow) !important;
+}
+.htb-ticket {
+  box-shadow: inset 0 2px 0 var(--px-bevel), 4px 4px 0 var(--px-shadow) !important;
+}
+
+/* Crisp PixelIcon Sizing & Bounce on Dock + Settings */
+.add-dock .px-icon,
+.nav-island button .px-icon {
+  transition: transform 240ms var(--ease-bounce);
+}
+.phone.motion-high .nav-island button.selected .px-icon {
+  transform: scale(1.14) rotate(-5deg);
+}
+.phone.motion-medium .nav-island button.selected .px-icon {
+  transform: scale(1.06);
+}
+.phone.motion-low .nav-island button.selected .px-icon {
+  transform: none;
+}
+.add-dock:hover .px-icon {
+  transform: rotate(90deg) scale(1.08);
+}
+.settings-icon--sound {
+  background: var(--px-mint-bg) !important;
+  color: var(--px-ink-strong) !important;
+}
+.settings-category .sound-mode-row.active > b {
+  background: var(--px-mint) !important;
+  color: #10281c !important;
 }

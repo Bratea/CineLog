@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ArrowUpRight, Calendar, Check, Film, MessageSquareQuote, Star, X } from 'lucide-vue-next'
+import { MessageSquareQuote } from 'lucide-vue-next'
+import PixelIcon from './PixelIcon.vue'
+import { playPopupClose, playStampArm } from '../services/soundEffects'
 import type { Movie } from '../types'
 
 const props = withDefaults(defineProps<{
@@ -72,6 +74,7 @@ function handleStampWatch() {
   if (!movie || movie.watched || stamped.value) return
   if (!armed.value) {
     armed.value = true
+    playStampArm()
     emit('watch-warning', movie)
     window.clearTimeout(armTimer)
     armTimer = window.setTimeout(() => {
@@ -90,6 +93,11 @@ function handleStampWatch() {
   }, 340)
 }
 
+function closeModal() {
+  playPopupClose()
+  emit('close')
+}
+
 function openFullDetail() {
   if (!props.movie) return
   const target = props.movie
@@ -106,16 +114,16 @@ function openFullDetail() {
       role="dialog"
       aria-modal="true"
       :aria-label="`${movie.title} 小详情`"
-      @click.self="emit('close')"
+      @click.self="closeModal"
     >
       <article class="htb-quick-card" :class="movie.watched ? 'is-watched' : 'is-unwatched'">
         <header class="htb-quick-chrome">
           <span class="htb-quick-chrome__title">
-            <Film :size="12" />
+            <PixelIcon name="ticket" :size="14" />
             <em>QUICK VIEW · 影片小详情</em>
           </span>
-          <button type="button" class="htb-quick-close" aria-label="关闭小详情" @click="emit('close')">
-            <X :size="14" />
+          <button type="button" class="htb-quick-close" aria-label="关闭小详情" @click="closeModal">
+            <PixelIcon name="close" :size="13" />
           </button>
         </header>
 
@@ -132,7 +140,7 @@ function openFullDetail() {
                   {{ movie.watched ? '✓ 已观看' : '待看清单' }}
                 </span>
                 <span v-if="displayScore" class="htb-badge is-rating">
-                  <Star :size="9" fill="currentColor" />{{ displayScore }}
+                  <PixelIcon name="star" :size="11" />{{ displayScore }}
                 </span>
                 <span class="htb-badge is-year">{{ movie.year || '待定' }}</span>
               </div>
@@ -168,19 +176,19 @@ function openFullDetail() {
               :class="{ 'is-armed': armed, 'is-stamped': stamped }"
               @click="handleStampWatch"
             >
-              <Check :size="12" class="px-watch-stamp__icon" />
+              <PixelIcon name="check" :size="12" class="px-watch-stamp__icon" />
               <span>{{ stamped ? '已看!' : armed ? '再点确认' : '打卡看完' }}</span>
               <i v-if="armed" class="px-watch-stamp__timer" aria-hidden="true"></i>
               <em v-if="stamped" class="px-watch-stamp__sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></em>
             </button>
             <span v-else class="htb-quick-date">
-              <Calendar :size="11" />
+              <PixelIcon name="calendar" :size="12" />
               {{ movie.watchedDate || movie.recordDate || '已记录' }}
             </span>
 
             <button type="button" class="htb-quick-detail-cta" @click="openFullDetail">
               <span>查看明细</span>
-              <ArrowUpRight :size="13" />
+              <PixelIcon name="arrow-ne" :size="13" />
             </button>
           </footer>
         </div>

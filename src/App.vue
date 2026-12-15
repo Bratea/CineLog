@@ -8,6 +8,9 @@ import MovieCarousel from './components/MovieCarousel.vue'
 import MovieList from './components/MovieList.vue'
 import HomeTicketBoard from './components/HomeTicketBoard.vue'
 import HomeQuickDetailModal from './components/HomeQuickDetailModal.vue'
+import GachaDrawModal from './components/GachaDrawModal.vue'
+import PixelIcon from './components/PixelIcon.vue'
+import CozyPixelBackdrop from './components/CozyPixelBackdrop.vue'
 import MovieDetail from './components/MovieDetail.vue'
 import NoticeStack from './components/NoticeStack.vue'
 import DatePickerDialog from './components/DatePickerDialog.vue'
@@ -20,6 +23,7 @@ import ManualRecordPanel from './components/ManualRecordPanel.vue'
 import ImportSheetPanel from './components/ImportSheetPanel.vue'
 import ChristmasDecor from './components/ChristmasDecor.vue'
 import { getLocalValue, setLocalMovieCount, setLocalValue } from './services/localDatabase'
+import { isSoundEnabled, playPopupClose, playPopupOpen, playStampArm, playSuccessChime, playTap, setSoundEnabled } from './services/soundEffects'
 import {
   AUTO_SOURCE_ORDER,
   DEFAULT_TMDB_API_BASE,
@@ -76,6 +80,7 @@ const themeModeLabel = computed(() => ({ system: '跟随系统', light: '浅色'
 const themeSwitching = ref(false)
 const startupAnimationEnabled = ref(localStorage.getItem(STARTUP_ANIMATION_ENABLED_KEY) !== 'false')
 const christmasMode = ref(localStorage.getItem(CHRISTMAS_MODE_KEY) !== 'false')
+const soundEffectsEnabled = ref(isSoundEnabled())
 const showStartupAnimation = ref(startupAnimationEnabled.value)
 const viewModeSwitching = ref(false)
 const statusSwitching = ref(false)
@@ -280,6 +285,7 @@ const recordModeLabel = computed(() => ({ search: '多源搜索', manual: '手�
 const watchedCelebrationMovie = ref<Movie | null>(null)
 const watchedCelebrationKey = ref(0)
 const quickViewMovie = ref<Movie | null>(null)
+const gachaDrawOpen = ref(false)
 const tmdbQuery = ref('')
 const tmdbResults = ref([])
 const tmdbSearchState = ref('idle')
@@ -670,7 +676,7 @@ const homeTopGenres = computed(() => {
     .map(([label, count]) => ({ label, count }))
 })
 const surfaceTransitionName = computed(() => transitionDirection.value === 'forward' ? 'surface-forward' : 'surface-back')
-const surfaceTransitionDuration = computed(() => ({ high: 260, medium: 210, low: 130 })[motionIntensity.value])
+const surfaceTransitionDuration = computed(() => ({ high: 400, medium: 300, low: 200 })[motionIntensity.value])
 const settingsTransitionName = computed(() => settingsDirection.value === 'forward' ? 'settings-forward' : 'settings-back')
 const surfacePage = computed(() => {
   if (currentPage.value === 'detail') return detailOrigin.value
@@ -761,6 +767,9 @@ watch(christmasMode, (value) => {
   localStorage.setItem(CHRISTMAS_MODE_KEY, String(value))
   document.documentElement.classList.toggle('is-christmas', value)
 }, { immediate: true })
+watch(soundEffectsEnabled, (value) => {
+  setSoundEnabled(value)
+})
 watch(motionIntensity, (value) => localStorage.setItem(MOTION_INTENSITY_KEY, value))
 watch(themeMode, (value) => localStorage.setItem(THEME_MODE_KEY, value))
 watch(resolvedTheme, (value) => {
@@ -1115,6 +1124,10 @@ function navigateBackOneLevel() {
     quickViewMovie.value = null
     return true
   }
+  if (gachaDrawOpen.value) {
+    gachaDrawOpen.value = false
+    return true
+  }
   if (addDatePickerOpen.value) {
     addDatePickerOpen.value = false
     return true
@@ -1359,6 +1372,7 @@ function confirmProfileColor() {
 
 function showHome() {
   if (currentPage.value === 'home') return
+  playTap()
   libraryDateExpanded.value = false
   libraryMediaMenuOpen.value = false
   transitionDirection.value = 'back'
@@ -1368,6 +1382,7 @@ function showHome() {
 
 function showLibrary() {
   if (currentPage.value === 'library') return
+  playTap()
   transitionDirection.value = 'forward'
   activeTab.value = 'list'
   currentPage.value = 'library'
@@ -1417,6 +1432,7 @@ function markLibraryWatched(movie) {
   if (movie.watched || markingWatched.value.includes(movie.id)) return
   if (armedWatched.value !== movie.id) {
     armedWatched.value = movie.id
+    playStampArm()
     window.clearTimeout(watchConfirmTimer)
     watchConfirmTimer = window.setTimeout(() => {
       armedWatched.value = null
@@ -1467,6 +1483,7 @@ async function toggleLibrarySearch() {
 
 function closeRecordSheet() {
   if (recordClosing.value) return
+  playPopupClose()
   recordClosing.value = true
   addModeMenuOpen.value = false
   sourcePickerOpen.value = false
@@ -1487,6 +1504,7 @@ function openTmdbSettingsFromRecord() {
 }
 
 function openAddSheet(mode: 'search' | 'manual' | 'import' = 'search') {
+  playPopupOpen()
   recordMode.value = mode
   activeSearchSource.value = defaultSearchSource.value
   addModeMenuOpen.value = false
@@ -1524,6 +1542,7 @@ function startImport() {
 function handleManualMovieSave(movie: Movie) {
   prependMovieRecords([movie])
   activeWatchStat.value = movie.watched ? 'watched' : 'unwatched'
+  playSuccessChime()
   showRecordNotice('添加成功', `《${movie.title}》已保存到本地片库。`)
 }
 
@@ -1531,6 +1550,7 @@ function handleImportConfirm(payload: { records: Movie[]; skipped: number; categ
   const { records, skipped, categoryLabel } = payload
   if (records.length) {
     prependMovieRecords(records)
+    playSuccessChime()
     const watchedAdded = records.filter((r) => r.watched).length
     activeWatchStat.value = watchedAdded >= records.length - watchedAdded ? 'watched' : 'unwatched'
     closeRecordSheet()
@@ -1823,6 +1843,7 @@ function addTmdbMovie(result: UnifiedSearchResult | any) {
   prependMovieRecords([movie])
   activeWatchStat.value = addWatched.value ? 'watched' : 'unwatched'
   selectedTmdbResult.value = null
+  playSuccessChime()
   showRecordNotice('添加成功', `《${result.title || result.original_title}》已加入${addWatched.value ? '已观看' : '未观看'}。`)
   return movie
 }
@@ -2079,13 +2100,14 @@ function navigateDetail(direction) {
 
       <Transition :name="surfaceTransitionName" :duration="surfaceTransitionDuration">
         <section v-if="surfacePage === 'home'" key="home" class="surface-view home-surface home-surface--board">
+        <CozyPixelBackdrop />
         <header class="topbar topbar--board surface-piece" style="--piece-order: 0">
           <div class="welcome-row">
             <div>
               <h1>{{ username }}的观影记录</h1>
               <p class="welcome-subline">
                 <span>把看过的故事，留在这里。</span>
-                <em v-if="christmasMode" class="xmas-chip"><Snowflake :size="10" />圣诞特辑</em>
+                <em v-if="christmasMode" class="xmas-chip"><PixelIcon name="snowflake" :size="11" />圣诞特辑</em>
               </p>
             </div>
             <button class="avatar-button" :style="{ '--avatar-ring': avatarRingColor }" aria-label="打开个人设置" @click="openSettings()">
@@ -2132,6 +2154,7 @@ function navigateDetail(direction) {
           @watch-warning="showHomeWatchNotice"
           @open-library="openLibraryWithFilter"
           @open-add="openAddSheet('search')"
+          @open-gacha="gachaDrawOpen = true"
         />
 
         <section v-if="viewMode === 'list'" class="home-board-list surface-piece" style="--piece-order: 2" aria-label="首页影片列表">
@@ -2148,6 +2171,7 @@ function navigateDetail(direction) {
         </section>
 
         <section v-else-if="surfacePage === 'library'" key="library" class="surface-view library-surface" :class="`tools-${libraryControlsSide}`" aria-label="电影列表页面" @click="dismissLibraryPopovers">
+          <CozyPixelBackdrop subtle />
           <header class="library-header surface-piece" style="--piece-order: 0">
             <div>
               <h1>
@@ -2192,7 +2216,7 @@ function navigateDetail(direction) {
 
           <div class="library-filter-bar surface-piece" style="--piece-order: 2" role="group" aria-label="片库快捷筛选">
             <div class="library-edge-tools">
-              <button class="library-search-chip" :class="{ selected: librarySearchOpen }" aria-label="打开搜索" @click="toggleLibrarySearch"><Search :size="13" /></button>
+              <button class="library-search-chip" :class="{ selected: librarySearchOpen }" aria-label="打开搜索" @click="toggleLibrarySearch"><PixelIcon name="search" :size="14" /></button>
             </div>
             <div class="library-chip-scroll">
               <button v-for="genre in visibleLibraryGenres" :key="genre" :class="{ selected: libraryGenre === genre }" @click="libraryGenre = genre">{{ genre === 'all' ? '全部类型' : genre }}</button>
@@ -2216,7 +2240,7 @@ function navigateDetail(direction) {
               </button>
               <button class="status-cycle-button library-favourite-button" :class="{ selected: libraryWatchFilter === 'favourite' }" aria-label="只看我的喜欢" :aria-pressed="libraryWatchFilter === 'favourite'" @click="setLibraryWatchFilter('favourite')">
                 <span class="status-cycle-content"><small>喜欢</small><strong>{{ favouriteCount }}</strong></span>
-                <Star :size="12" :fill="libraryWatchFilter === 'favourite' ? 'currentColor' : 'none'" />
+                <PixelIcon name="heart" :size="12" />
               </button>
               <Transition name="status-cycle">
                 <button v-if="libraryWatchResetVisible" class="library-status-reset" aria-label="重置观看状态筛选" @click="resetLibraryWatchFilter"><RotateCcw :size="13" /><small>重置</small></button>
@@ -2242,12 +2266,12 @@ function navigateDetail(direction) {
                   <p class="library-copy__kicker">
                     <em class="library-status-tag" :class="movie.watched ? 'is-watched' : 'is-unwatched'">{{ movie.watched ? movie.year : '待看' }}</em>
                     <span>{{ movie.meta }}</span>
-                    <Heart v-if="movie.favourite" :size="9" class="library-fav-heart" fill="currentColor" />
+                    <PixelIcon v-if="movie.favourite" name="heart" :size="11" class="library-fav-heart" />
                   </p>
                   <h2>{{ movie.title }}</h2>
                   <div class="library-meta">
                     <span class="score" :class="{ muted: libraryMovieScore(movie) === null }">
-                      <Star :size="11" :fill="libraryMovieScore(movie) === null ? 'none' : 'currentColor'" />
+                      <PixelIcon :name="libraryMovieScore(movie) === null ? 'star-empty' : 'star'" :size="12" />
                       {{ libraryMovieScore(movie) ?? '暂无评分' }}
                     </span>
                     <span v-if="movie.watched && movie.watchedDate" class="library-watched-date">{{ movie.watchedDate.slice(5).replace('-', '/') }} 已看</span>
@@ -2262,7 +2286,7 @@ function navigateDetail(direction) {
                   :aria-label="armedWatched === movie.id ? `再次点击确认将${movie.title}标记为已观看` : `将${movie.title}打卡为已观看`"
                   @click.stop="markLibraryWatched(movie)"
                 >
-                  <Check :size="12" class="px-watch-stamp__icon" />
+                  <PixelIcon name="check" :size="12" class="px-watch-stamp__icon" />
                   <span>{{ markingWatched.includes(movie.id) ? '已看' : armedWatched === movie.id ? '确认' : '打卡' }}</span>
                   <i v-if="armedWatched === movie.id" class="px-watch-stamp__timer" aria-hidden="true"></i>
                   <em v-if="markingWatched.includes(movie.id)" class="px-watch-stamp__sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></em>
@@ -2284,10 +2308,10 @@ function navigateDetail(direction) {
       </Transition>
 
       <nav v-if="currentPage === 'home' || currentPage === 'library'" class="bottom-nav" aria-label="主要导航">
-        <button class="add-dock" aria-label="添加电影记录" @click="openAddSheet('search')"><img :src="pixelPlus" alt="" /></button>
+        <button class="add-dock" aria-label="添加电影记录" @click="openAddSheet('search')"><PixelIcon name="plus" :size="24" /></button>
         <div class="nav-island">
-          <button :class="{ selected: activeTab === 'home' }" aria-label="首页" @click="showHome"><img :src="pixelHome" alt="" /></button>
-          <button :class="{ selected: activeTab === 'list' }" aria-label="电影列表" @click="showLibrary"><img :src="pixelMovieList" alt="" /></button>
+          <button :class="{ selected: activeTab === 'home' }" aria-label="首页" @click="showHome"><PixelIcon name="home" :size="24" /></button>
+          <button :class="{ selected: activeTab === 'list' }" aria-label="电影列表" @click="showLibrary"><PixelIcon name="list" :size="24" /></button>
         </div>
       </nav>
 
@@ -2559,22 +2583,27 @@ function navigateDetail(direction) {
 
                 <div class="settings-category settings-piece" style="--settings-order: 2">
                   <button type="button" class="theme-mode-row" :class="{ switching: themeSwitching }" :disabled="themeSwitching" :aria-label="`模式选择，当前${themeModeLabel}，点击切换`" @click="cycleThemeMode">
-                    <i class="settings-icon settings-icon--theme"><MoonStar :size="18" /></i>
+                    <i class="settings-icon settings-icon--theme"><PixelIcon name="moon" :size="20" /></i>
                     <span><strong>模式选择</strong><small>背景与手机显示模式同步</small></span>
                     <Transition name="theme-label" mode="out-in"><b :key="themeMode">{{ themeModeLabel }}</b></Transition>
                   </button>
-                  <button type="button" class="theme-mode-row xmas-mode-row" :class="{ active: christmasMode }" :aria-pressed="christmasMode" @click="christmasMode = !christmasMode; showSettingsAutoSaved(christmasMode ? '已开启圣诞节像素氛围' : '已关闭圣诞节像素氛围')">
-                    <i class="settings-icon settings-icon--xmas"><Snowflake :size="18" /></i>
+                  <button type="button" class="theme-mode-row xmas-mode-row" :class="{ active: christmasMode }" :aria-pressed="christmasMode" @click="christmasMode = !christmasMode; playTap(); showSettingsAutoSaved(christmasMode ? '已开启圣诞节像素氛围' : '已关闭圣诞节像素氛围')">
+                    <i class="settings-icon settings-icon--xmas"><PixelIcon name="snowflake" :size="20" /></i>
                     <span><strong>圣诞节氛围</strong><small>像素飘雪、彩灯挂饰与节日徽章</small></span>
                     <b>{{ christmasMode ? '开启' : '关闭' }}</b>
                   </button>
-                  <button @click="openSettingsSection('home')"><i class="settings-icon settings-icon--home"><House :size="18" /></i><span><strong>首页编辑</strong><small>优先状态、统计单位与展示数量</small></span><ChevronRight :size="18" /></button>
-                  <button @click="openSettingsSection('library')"><i class="settings-icon settings-icon--library"><SlidersHorizontal :size="18" /></i><span><strong>列表设置</strong><small>标签、排序与工具位置</small></span><ChevronRight :size="18" /></button>
-                  <button @click="openSettingsSection('categories')"><i class="settings-icon settings-icon--categories"><FolderTree :size="18" /></i><span><strong>分类设置</strong><small>两层分类、自定义与拖动排序</small></span><ChevronRight :size="18" /></button>
-                  <button @click="openSettingsSection('detail-layout')"><i class="settings-icon settings-icon--detail"><LayoutPanelTop :size="18" /></i><span><strong>电影详情布局</strong><small>{{ detailLayout.length }} 个显示 · {{ hiddenDetailLayout.length }} 个隐藏</small></span><ChevronRight :size="18" /></button>
-                  <button @click="openSettingsSection('animation')"><i class="settings-icon settings-icon--animation"><Play :size="18" /></i><span><strong>动画强度设置</strong><small>当前强度：{{ motionIntensity === 'high' ? '高' : motionIntensity === 'medium' ? '中' : '低' }}</small></span><ChevronRight :size="18" /></button>
-                  <button @click="openSettingsSection('database')"><i class="settings-icon settings-icon--database"><HardDrive :size="18" /></i><span><strong>数据库设置</strong><small>本地引擎、连接状态与数据概况</small></span><ChevronRight :size="18" /></button>
-                  <button @click="openSettingsSection('tmdb')"><i class="settings-icon settings-icon--tmdb"><Database :size="18" /></i><span><strong>数据源设置</strong><small>Bangumi · TMDB · 豆瓣 · OMDb</small></span><ChevronRight :size="18" /></button>
+                  <button type="button" class="theme-mode-row sound-mode-row" :class="{ active: soundEffectsEnabled }" :aria-pressed="soundEffectsEnabled" @click="soundEffectsEnabled = !soundEffectsEnabled; if (soundEffectsEnabled) playSuccessChime(); showSettingsAutoSaved(soundEffectsEnabled ? '已开启 8-bit 像素音效' : '已关闭音效')">
+                    <i class="settings-icon settings-icon--sound"><PixelIcon name="sound" :size="20" /></i>
+                    <span><strong>像素音效</strong><small>切票、打卡、抽奖与观影达成音效</small></span>
+                    <b>{{ soundEffectsEnabled ? '开启' : '关闭' }}</b>
+                  </button>
+                  <button @click="openSettingsSection('home')"><i class="settings-icon settings-icon--home"><PixelIcon name="home" :size="20" /></i><span><strong>首页编辑</strong><small>优先状态、统计单位与展示数量</small></span><ChevronRight :size="18" /></button>
+                  <button @click="openSettingsSection('library')"><i class="settings-icon settings-icon--library"><PixelIcon name="sliders" :size="20" /></i><span><strong>列表设置</strong><small>标签、排序与工具位置</small></span><ChevronRight :size="18" /></button>
+                  <button @click="openSettingsSection('categories')"><i class="settings-icon settings-icon--categories"><PixelIcon name="folder" :size="20" /></i><span><strong>分类设置</strong><small>两层分类、自定义与拖动排序</small></span><ChevronRight :size="18" /></button>
+                  <button @click="openSettingsSection('detail-layout')"><i class="settings-icon settings-icon--detail"><PixelIcon name="layout" :size="20" /></i><span><strong>电影详情布局</strong><small>{{ detailLayout.length }} 个显示 · {{ hiddenDetailLayout.length }} 个隐藏</small></span><ChevronRight :size="18" /></button>
+                  <button @click="openSettingsSection('animation')"><i class="settings-icon settings-icon--animation"><PixelIcon name="sparkle" :size="20" /></i><span><strong>动画强度设置</strong><small>当前强度：{{ motionIntensity === 'high' ? '高' : motionIntensity === 'medium' ? '中' : '低' }}</small></span><ChevronRight :size="18" /></button>
+                  <button @click="openSettingsSection('database')"><i class="settings-icon settings-icon--database"><PixelIcon name="database" :size="20" /></i><span><strong>数据库设置</strong><small>本地引擎、连接状态与数据概况</small></span><ChevronRight :size="18" /></button>
+                  <button @click="openSettingsSection('tmdb')"><i class="settings-icon settings-icon--tmdb"><PixelIcon name="ticket" :size="20" /></i><span><strong>数据源设置</strong><small>Bangumi · TMDB · 豆瓣 · OMDb</small></span><ChevronRight :size="18" /></button>
                 </div>
                 <p class="settings-footnote settings-piece" style="--settings-order: 3">所有设置只保存在当前浏览器中。</p>
               </template>
@@ -2639,15 +2668,15 @@ function navigateDetail(direction) {
                   <div class="motion-intensity-options" role="group" aria-label="动画强度">
                     <button type="button" :class="{ selected: motionIntensity === 'high' }" @click="motionIntensity = 'high'">
                       <i class="motion-demo motion-demo--high"><span></span><span></span><span></span></i>
-                      <span><strong>高</strong><small>分层、倾斜与惯性回正</small></span>
+                      <span><strong>高</strong><small>倾斜滑切、错峰弹跳与炫酷 3D 特效</small></span>
                     </button>
                     <button type="button" :class="{ selected: motionIntensity === 'medium' }" @click="motionIntensity = 'medium'">
                       <i class="motion-demo motion-demo--medium"><span></span><span></span><span></span></i>
-                      <span><strong>中</strong><small>简洁顺滑的左右切换</small></span>
+                      <span><strong>中</strong><small>灵动均衡的左右滑切与轻弹反馈</small></span>
                     </button>
                     <button type="button" :class="{ selected: motionIntensity === 'low' }" @click="motionIntensity = 'low'">
                       <i class="motion-demo motion-demo--low"><span></span><span></span><span></span></i>
-                      <span><strong>低</strong><small>极轻位移与快速淡入</small></span>
+                      <span><strong>低</strong><small>极简丝滑切页，无多余弹跳与旋转</small></span>
                     </button>
                   </div>
                   <p>App 默认使用高强度；设置会立即应用并保存在当前设备。</p>
@@ -2731,6 +2760,13 @@ function navigateDetail(direction) {
           </Transition>
         </section>
       </Transition>
+      <GachaDrawModal
+        :open="gachaDrawOpen"
+        :movies="movieRecords"
+        :image-base="tmdbImageBase"
+        @close="gachaDrawOpen = false"
+        @open-detail="openDetail"
+      />
       <HomeQuickDetailModal
         :movie="quickViewMovie"
         :image-base="tmdbImageBase"

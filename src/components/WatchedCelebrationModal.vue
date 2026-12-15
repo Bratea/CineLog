@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { Check, Pencil, Sparkles, Trophy, X } from 'lucide-vue-next'
+import PixelIcon from './PixelIcon.vue'
+import { playAchievementFanfare, playSpinWhoosh } from '../services/soundEffects'
 import type { Movie } from '../types'
 
 const props = defineProps<{
@@ -33,6 +34,7 @@ watch(() => props.burstKey, () => {
   tiltZ.value = 0
   dragging.value = false
   sheenKey.value += 1
+  if (props.movie) playAchievementFanfare()
 })
 
 onBeforeUnmount(() => {
@@ -94,11 +96,13 @@ function finishSpin(event: PointerEvent) {
   }
   spinY.value = target
   sheenKey.value += 1
+  playSpinWhoosh()
 }
 
 function quickSpinPoster() {
   spinY.value += 360
   sheenKey.value += 1
+  playSpinWhoosh()
 }
 </script>
 
@@ -109,7 +113,7 @@ function quickSpinPoster() {
         <div class="celebration-chrome">
           <span class="celebration-dots" aria-hidden="true"><i></i><i></i><i></i></span>
           <span class="celebration-chrome__title">ACHIEVEMENT · 观影达成</span>
-          <button type="button" class="celebration-close" aria-label="关闭恭喜弹窗" @click="$emit('close')"><X :size="15" /></button>
+          <button type="button" class="celebration-close" aria-label="关闭恭喜弹窗" @click="$emit('close')"><PixelIcon name="close" :size="13" /></button>
         </div>
         <div
           class="celebration-body"
@@ -137,20 +141,20 @@ function quickSpinPoster() {
                 <img v-if="posterSrc" :src="posterSrc" :alt="movie.title" decoding="async" draggable="false" />
                 <span v-else>{{ movie.title.slice(0, 6) }}</span>
                 <span :key="sheenKey" class="celebration-sheen" aria-hidden="true"></span>
-                <b class="celebration-trophy" aria-hidden="true"><Trophy :size="16" /></b>
+                <b class="celebration-trophy" aria-hidden="true"><PixelIcon name="trophy" :size="18" /></b>
               </div>
             </div>
           </div>
           <div class="celebration-copy">
-            <span class="celebration-pill"><Sparkles :size="11" />累计已观看 第 {{ watchedCount }} 部</span>
+            <span class="celebration-pill"><PixelIcon name="sparkle" :size="12" />累计已观看 第 {{ watchedCount }} 部</span>
             <h2>恭喜看完！</h2>
             <strong>《{{ movie.title }}》</strong>
             <p>已为你珍藏进观影足迹 · {{ movie.watchedDate || fallbackDate }}</p>
             <em class="celebration-spin-hint">← 左右滑动或点击海报 360° 旋转 →</em>
           </div>
           <div class="celebration-actions">
-            <button type="button" class="celebration-rate-btn" @click="$emit('rate')"><Pencil :size="14" />去写评分/评价</button>
-            <button type="button" class="celebration-ok-btn" @click="$emit('close')"><Check :size="15" />太棒了！</button>
+            <button type="button" class="celebration-rate-btn" @click="$emit('rate')"><PixelIcon name="pencil" :size="14" />去写评分/评价</button>
+            <button type="button" class="celebration-ok-btn" @click="$emit('close')"><PixelIcon name="check" :size="14" />太棒了！</button>
           </div>
         </div>
       </section>
