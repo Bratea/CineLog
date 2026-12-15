@@ -728,14 +728,30 @@ h1, h2, h3 {
 
 /* ---------- Settings Shell & Controls ---------- */
 .personal-settings {
+  padding: 0 18px 28px !important;
   background-color: var(--px-bg) !important;
   background-image: none !important;
   color: var(--px-ink) !important;
   contain: layout style;
 }
+.native-app .personal-settings {
+  padding: 0 max(18px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)) !important;
+}
 
 .settings-header {
-  background: linear-gradient(180deg, var(--px-bg) 82%, transparent) !important;
+  position: sticky !important;
+  z-index: 22 !important;
+  top: 0 !important;
+  margin: 0 -18px 12px !important;
+  padding: 26px 18px 12px !important;
+  background: var(--px-bg) !important;
+  border-bottom: 2px dashed var(--px-border-soft) !important;
+}
+.native-app .settings-header {
+  padding-top: max(24px, calc(env(safe-area-inset-top) + 12px)) !important;
+}
+.settings-header + .profile-card {
+  margin-top: 4px !important;
 }
 .settings-header > button {
   border: 2px solid var(--px-border) !important;
@@ -2111,18 +2127,28 @@ html[data-theme='dark'] .xmas-snow i,
 .xmas-snow i:nth-child(5) { --flake-x: 78%; --flake-size: 5px; --flake-dur: 7.6s; --flake-delay: -0.9s; --flake-drift: 12px; }
 .xmas-snow i:nth-child(6) { --flake-x: 90%; --flake-size: 4px; --flake-dur: 9.0s; --flake-delay: -5.2s; --flake-drift: -14px; }
 
-/* Festive Avatar Santa Hat & Holiday Subtitle Chip */
-.phone.is-christmas .avatar-button {
+/* Festive Avatar Santa Hat & Cinema Camera Ornament + Holiday Subtitle Chip */
+.avatar-button {
   position: relative;
   overflow: visible !important;
 }
 .xmas-santa-hat {
   position: absolute;
+  top: -12px;
+  right: -9px;
+  width: 25px;
+  height: 22px;
+  transform: rotate(15deg);
+  pointer-events: none;
+  z-index: 4;
+}
+.cinema-camera-badge {
+  position: absolute;
   top: -11px;
-  right: -8px;
-  width: 24px;
-  height: 21px;
-  transform: rotate(16deg);
+  right: -10px;
+  width: 26px;
+  height: 22px;
+  transform: rotate(10deg);
   pointer-events: none;
   z-index: 4;
 }
@@ -3003,6 +3029,11 @@ html[data-theme='dark'] .add-sheet .import-batch-tool--pro .import-template-btn 
 }
 
 /* ---------- 1-Tap Direct Add Sheet Compact Collapsible Topbar & Big Query Hero ---------- */
+.add-sheet-head-anchor {
+  position: relative;
+  z-index: 28;
+  flex: none;
+}
 .add-sheet-topbar--compact {
   display: flex;
   align-items: center;
@@ -3059,14 +3090,20 @@ html[data-theme='dark'] .add-sheet .add-sheet-topbar--compact > button.add-sourc
 }
 
 .add-fold-drawer {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: 0;
+  z-index: 30;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
-  margin-top: 8px;
-  padding: 7px;
-  border: 2px dashed var(--px-border);
+  padding: 8px;
+  border: 2px solid var(--px-border);
   border-radius: var(--px-radius);
-  background: var(--px-card-alt);
+  background: var(--px-bg);
+  box-shadow: inset 0 2px 0 var(--px-bevel), 4px 4px 0 var(--px-shadow);
+  transform-origin: top left;
 }
 .add-sheet .add-fold-drawer > button:not(.selected) {
   display: inline-flex !important;
@@ -3098,13 +3135,19 @@ html[data-theme='dark'] .add-sheet .add-sheet-topbar--compact > button.add-sourc
 }
 
 .add-source-drawer {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: 0;
+  z-index: 30;
   display: grid;
   gap: 8px;
-  margin-top: 8px;
-  padding: 8px;
-  border: 2px dashed var(--px-border);
+  padding: 9px;
+  border: 2px solid var(--px-border);
   border-radius: var(--px-radius);
-  background: var(--px-card-alt);
+  background: var(--px-bg);
+  box-shadow: inset 0 2px 0 var(--px-bevel), 4px 4px 0 var(--px-shadow);
+  transform-origin: top center;
 }
 .add-source-drawer .source-switcher {
   margin-top: 0 !important;
@@ -4476,26 +4519,54 @@ html[data-theme='dark'] .htb-quick-feeling span {
 /* ---------- Home Bottom Interactive Bento Strip (随机抽片 + 观影口味) ---------- */
 .htb-bento {
   display: grid;
-  grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 9px;
 }
 .htb-bento-card {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: space-between;
   gap: 4px;
-  min-height: 82px;
-  padding: 8px 10px;
+  min-height: 84px;
+  padding: 11px 10px 8px;
   border: 2px solid var(--px-border);
   border-radius: var(--px-radius-lg);
   background: var(--px-card);
-  box-shadow: 3px 3px 0 var(--px-shadow);
+  box-shadow: inset 0 2px 0 var(--px-bevel), 3px 3px 0 var(--px-shadow);
   text-align: left;
+  transition: transform 140ms ease;
+}
+.htb-bento-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 6px;
+  border-bottom: 1.5px solid var(--px-border);
+  pointer-events: none;
 }
 .htb-gacha-card {
-  background: linear-gradient(155deg, var(--px-card) 0%, var(--px-card-alt) 100%);
+  background-image:
+    radial-gradient(var(--px-bg-dot) 1.2px, transparent 1.2px),
+    linear-gradient(155deg, var(--px-card) 24%, var(--px-lilac-bg) 100%);
+  background-size: 10px 10px, 100% 100%;
   cursor: pointer;
+}
+.htb-gacha-card::before {
+  background: linear-gradient(90deg, var(--px-lilac) 0 60%, var(--px-butter) 60% 100%);
+}
+.htb-taste-card {
+  background-image:
+    radial-gradient(var(--px-bg-dot) 1.2px, transparent 1.2px),
+    linear-gradient(155deg, var(--px-card) 24%, var(--px-coral-bg) 100%);
+  background-size: 10px 10px, 100% 100%;
+}
+.htb-taste-card::before {
+  background: linear-gradient(90deg, var(--px-coral) 0 60%, var(--px-mint) 60% 100%);
 }
 .htb-gacha-card:active {
   transform: translate3d(2px, 2px, 0);
@@ -4515,8 +4586,8 @@ html[data-theme='dark'] .htb-quick-feeling span {
   width: 26px;
   height: 26px;
   border: 1.5px solid var(--px-border);
-  border-radius: 7px;
-  box-shadow: 1.5px 1.5px 0 var(--px-shadow);
+  border-radius: 8px;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 2px 2px 0 var(--px-shadow);
   flex: none;
 }
 .htb-bento-icon.is-lilac {
@@ -4528,12 +4599,17 @@ html[data-theme='dark'] .htb-quick-feeling span {
   color: #210d12;
 }
 .htb-bento-pill {
-  padding: 2px 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 7px;
   border: 1.5px solid var(--px-border);
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--px-butter);
   color: var(--px-butter-ink);
-  font-size: 8px;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.5), 1.5px 1.5px 0 var(--px-shadow);
+  font-size: 8.5px;
   font-weight: 900;
   white-space: nowrap;
 }
@@ -4542,13 +4618,13 @@ html[data-theme='dark'] .htb-quick-feeling span {
   align-items: center;
   gap: 3px;
   height: 22px;
-  padding: 0 6px;
+  padding: 0 7px;
   border: 1.5px solid var(--px-border);
-  border-radius: 5px;
-  background: var(--px-coral-bg);
+  border-radius: 6px;
+  background: var(--px-card);
   color: var(--px-ink-strong);
-  box-shadow: 1.5px 1.5px 0 var(--px-shadow);
-  font-size: 8px;
+  box-shadow: inset 0 1.5px 0 var(--px-bevel), 1.5px 1.5px 0 var(--px-shadow);
+  font-size: 8.5px;
   font-weight: 900;
   white-space: nowrap;
 }
@@ -4564,49 +4640,87 @@ html[data-theme='dark'] .htb-quick-feeling span {
   font-size: 13px;
   font-weight: 900;
   line-height: 1.2;
+  letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.htb-gacha-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  min-height: 22px;
+}
 .htb-bento-card__sub {
+  min-width: 0;
   overflow: hidden;
   color: var(--px-muted);
   font-size: 8.5px;
-  font-weight: 750;
+  font-weight: 800;
   line-height: 1.3;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.htb-gacha-go {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 21px;
+  padding: 0 7px;
+  border: 1.5px solid var(--px-border);
+  border-radius: 6px;
+  background: var(--px-mint);
+  color: #10281c;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 1.5px 1.5px 0 var(--px-shadow);
+  font-size: 8.5px;
+  font-weight: 900;
   white-space: nowrap;
 }
 .htb-taste-chips {
   display: flex;
   flex-wrap: nowrap;
   gap: 4px;
+  min-height: 22px;
   overflow: hidden;
 }
 .htb-taste-chips button {
+  flex: 1 1 0;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  justify-content: center;
+  gap: 2.5px;
   min-width: 0;
   height: 22px;
-  padding: 0 5px;
+  padding: 0 4px;
   border: 1.5px solid var(--px-border);
-  border-radius: 5px;
-  background: var(--px-card-alt);
+  border-radius: 6px;
+  background: var(--px-card);
   color: var(--px-ink-strong);
-  box-shadow: 1.5px 1.5px 0 var(--px-shadow);
+  box-shadow: inset 0 1.5px 0 var(--px-bevel), 1.5px 1.5px 0 var(--px-shadow);
   font-size: 8px;
   font-weight: 900;
+}
+.htb-taste-chips button.is-tone-0 {
+  background: var(--px-amber-bg);
+}
+.htb-taste-chips button.is-tone-1 {
+  background: var(--px-sky-bg);
+}
+.htb-taste-chips button.is-tone-2 {
+  background: var(--px-mint-bg);
 }
 .htb-taste-chips button span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 42px;
 }
 .htb-taste-chips button b {
+  flex: none;
   color: var(--px-muted);
   font-family: ui-monospace, 'Cascadia Mono', monospace;
   font-size: 8px;
+  font-weight: 900;
 }
 .htb-taste-chips button:active {
   transform: translate3d(1px, 1px, 0);
@@ -5723,6 +5837,47 @@ html[data-theme='dark'] .px-bg-item {
 .add-dock:hover .px-icon {
   transform: rotate(90deg) scale(1.08);
 }
+.add-sheet.expanded {
+  padding-top: 22px !important;
+}
+/* Prevent style.scss :nth-child stagger from re-triggering & double-flickering
+   children when top dropdown trays or search states toggle inside .add-sheet */
+.phone .add-sheet.expanded > *,
+.phone .add-sheet.expanded > *:nth-child(n) {
+  animation: none !important;
+  animation-delay: 0ms !important;
+}
+.category-sheet {
+  height: auto !important;
+  max-height: min(74%, 580px) !important;
+}
+.category-sheet .category-done {
+  bottom: 0 !important;
+  box-shadow: 0 18px 0 18px var(--px-bg), inset 0 2px 0 rgba(255, 255, 255, 0.5), 3px 3px 0 var(--px-shadow) !important;
+}
+.manual-field input,
+.manual-field select,
+.manual-field textarea,
+.tmdb-review textarea {
+  background: var(--px-card) !important;
+  color: var(--px-ink-strong) !important;
+  border: 2px solid var(--px-border) !important;
+  border-radius: var(--px-radius-sm) !important;
+}
+.manual-field select {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  line-height: 34px !important;
+}
+.manual-field textarea,
+.tmdb-review textarea {
+  padding: 9px 10px !important;
+}
+.manual-field input::placeholder,
+.manual-field textarea::placeholder,
+.tmdb-review textarea::placeholder {
+  color: var(--px-muted) !important;
+}
 .settings-icon--sound {
   background: var(--px-mint-bg) !important;
   color: var(--px-ink-strong) !important;
@@ -5730,4 +5885,26 @@ html[data-theme='dark'] .px-bg-item {
 .settings-category .sound-mode-row.active > b {
   background: var(--px-mint) !important;
   color: #10281c !important;
+}
+.settings-icon--update {
+  background: var(--px-amber-bg) !important;
+  color: var(--px-ink-strong) !important;
+}
+.settings-category .update-check-row .update-version-badge {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border: 2px solid var(--px-border);
+  border-radius: var(--px-radius-sm);
+  background: var(--px-card-alt);
+  color: var(--px-ink-strong);
+  font-style: normal;
+  font-family: ui-monospace, 'Cascadia Mono', monospace;
+  font-size: 9px;
+  font-weight: 900;
+  box-shadow: 2px 2px 0 var(--px-shadow);
+  white-space: nowrap;
+}
+.settings-category .update-check-row .update-version-badge.is-new {
+  background: var(--px-coral);
+  color: #210d12;
 }

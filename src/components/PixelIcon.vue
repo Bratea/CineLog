@@ -27,6 +27,7 @@ export type PixelIconName =
   | 'close'
   | 'arrow-ne'
   | 'sound'
+  | 'update'
 
 withDefaults(defineProps<{
   name: PixelIconName
@@ -342,6 +343,21 @@ withDefaults(defineProps<{
       <rect x="12" y="4" width="2" height="2" fill="#ff7a8a" />
       <rect x="13" y="6" width="2" height="4" fill="#ff7a8a" />
       <rect x="12" y="10" width="2" height="2" fill="#ff7a8a" />
+    </template>
+
+    <!-- Cute Pixel Rocket / Update Arrow -->
+    <template v-else-if="name === 'update'">
+      <rect x="7" y="1" width="2" height="2" fill="#2e2444" />
+      <rect x="5" y="3" width="6" height="2" fill="#2e2444" />
+      <rect x="6" y="3" width="4" height="2" fill="#ff7a8a" />
+      <rect x="4" y="5" width="8" height="6" fill="#2e2444" />
+      <rect x="5" y="5" width="6" height="5" fill="#fffdf7" />
+      <rect x="7" y="6" width="2" height="2" fill="#6dc8ff" />
+      <rect x="2" y="8" width="2" height="3" fill="#ffd452" />
+      <rect x="12" y="8" width="2" height="3" fill="#ffd452" />
+      <rect x="6" y="11" width="4" height="2" fill="#ffd452" />
+      <rect x="7" y="13" width="2" height="2" fill="#ff7a8a" />
+      <rect x="12" y="2" width="2" height="2" fill="#7be8b5" />
     </template>
   </svg>
 </template>

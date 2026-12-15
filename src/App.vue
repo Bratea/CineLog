@@ -22,8 +22,10 @@ import WatchedCelebrationModal from './components/WatchedCelebrationModal.vue'
 import ManualRecordPanel from './components/ManualRecordPanel.vue'
 import ImportSheetPanel from './components/ImportSheetPanel.vue'
 import ChristmasDecor from './components/ChristmasDecor.vue'
+import AppUpdateModal from './components/AppUpdateModal.vue'
 import { getLocalValue, setLocalMovieCount, setLocalValue } from './services/localDatabase'
 import { isSoundEnabled, playPopupClose, playPopupOpen, playStampArm, playSuccessChime, playTap, setSoundEnabled } from './services/soundEffects'
+import { checkForAppUpdate, getCurrentAppVersion, loadCachedUpdateInfo, type AppUpdateInfo } from './services/appUpdater'
 import {
   AUTO_SOURCE_ORDER,
   DEFAULT_TMDB_API_BASE,
@@ -286,6 +288,40 @@ const watchedCelebrationMovie = ref<Movie | null>(null)
 const watchedCelebrationKey = ref(0)
 const quickViewMovie = ref<Movie | null>(null)
 const gachaDrawOpen = ref(false)
+const cachedUpdate = loadCachedUpdateInfo()
+const appCurrentVersion = ref(cachedUpdate?.currentVersion || '2.2.0')
+const appUpdateInfo = ref<AppUpdateInfo | null>(cachedUpdate)
+const appUpdateOpen = ref(false)
+const appUpdateChecking = ref(false)
+const appUpdateError = ref('')
+
+getCurrentAppVersion().then(({ version }) => {
+  if (version) appCurrentVersion.value = version
+})
+
+async function runAppUpdateCheck() {
+  if (appUpdateChecking.value) return
+  appUpdateChecking.value = true
+  appUpdateError.value = ''
+  try {
+    const info = await checkForAppUpdate()
+    appCurrentVersion.value = info.currentVersion
+    appUpdateInfo.value = info
+    if (info.hasUpdate) {
+      playSuccessChime()
+    }
+  } catch (err: any) {
+    appUpdateError.value = err instanceof Error ? err.message : '检查更新失败，请稍后重试。'
+  } finally {
+    appUpdateChecking.value = false
+  }
+}
+
+function openAppUpdateModal() {
+  playPopupOpen()
+  appUpdateOpen.value = true
+  void runAppUpdateCheck()
+}
 const tmdbQuery = ref('')
 const tmdbResults = ref([])
 const tmdbSearchState = ref('idle')
@@ -1126,6 +1162,10 @@ function navigateBackOneLevel() {
   }
   if (gachaDrawOpen.value) {
     gachaDrawOpen.value = false
+    return true
+  }
+  if (appUpdateOpen.value) {
+    appUpdateOpen.value = false
     return true
   }
   if (addDatePickerOpen.value) {
@@ -2113,7 +2153,7 @@ function navigateDetail(direction) {
             <button class="avatar-button" :style="{ '--avatar-ring': avatarRingColor }" aria-label="打开个人设置" @click="openSettings()">
               <img v-if="avatarUrl" :src="avatarUrl" alt="" />
               <span v-else>{{ username.slice(0, 1) }}</span>
-              <svg v-if="christmasMode" class="xmas-santa-hat" viewBox="0 0 16 14" aria-hidden="true">
+              <svg v-if="christmasMode" class="xmas-santa-hat" viewBox="0 0 16 14" shape-rendering="crispEdges" aria-hidden="true">
                 <rect x="6" y="1" width="4" height="2" fill="#e5394d" />
                 <rect x="4" y="3" width="7" height="2" fill="#e5394d" />
                 <rect x="3" y="5" width="9" height="2" fill="#e5394d" />
@@ -2121,6 +2161,25 @@ function navigateDetail(direction) {
                 <rect x="11" y="2" width="2" height="2" fill="#e5394d" />
                 <rect x="12" y="4" width="3" height="3" fill="#fffdf6" stroke="#231c38" stroke-width="1" />
                 <rect x="1" y="9" width="12" height="3" rx="1" fill="#fffdf6" stroke="#231c38" stroke-width="1.2" />
+              </svg>
+              <svg v-else class="cinema-camera-badge" viewBox="0 0 18 15" shape-rendering="crispEdges" aria-hidden="true">
+                <!-- Twin vintage film reels -->
+                <rect x="2" y="1" width="5" height="5" fill="#231c38" />
+                <rect x="3" y="2" width="3" height="3" fill="#ffd859" />
+                <rect x="4" y="3" width="1" height="1" fill="#231c38" />
+                <rect x="8" y="1" width="5" height="5" fill="#231c38" />
+                <rect x="9" y="2" width="3" height="3" fill="#7bd0ff" />
+                <rect x="10" y="3" width="1" height="1" fill="#231c38" />
+                <!-- Camera body -->
+                <rect x="1" y="6" width="12" height="8" fill="#231c38" />
+                <rect x="2" y="7" width="10" height="6" fill="#fffdf6" />
+                <rect x="3" y="8" width="5" height="4" fill="#32274a" />
+                <rect x="9" y="8" width="2" height="2" fill="#ff5a6b" />
+                <rect x="9" y="11" width="2" height="1" fill="#76ebb3" />
+                <!-- Projection lens cone -->
+                <rect x="13" y="8" width="2" height="4" fill="#231c38" />
+                <rect x="15" y="7" width="2" height="6" fill="#231c38" />
+                <rect x="14" y="9" width="2" height="2" fill="#ffd859" />
               </svg>
             </button>
           </div>
@@ -2330,52 +2389,54 @@ function navigateDetail(direction) {
       </Transition>
 
       <div v-if="addOpen && (currentPage === 'home' || currentPage === 'library')" class="sheet-backdrop" :class="{ 'is-recording': recordExpanded, 'is-closing': recordClosing }" @click.self="closeRecordSheet">
-        <div class="add-sheet expanded" :class="{ closing: recordClosing }" role="dialog" aria-modal="true" aria-label="添加电影记录">
+        <div class="add-sheet expanded" :class="{ closing: recordClosing }" role="dialog" aria-modal="true" aria-label="添加电影记录" @click="($event.target as HTMLElement | null)?.closest('.add-sheet-head-anchor') ? null : (addModeMenuOpen = false, sourcePickerOpen = false)">
           <div class="sheet-handle"></div>
-          <div class="add-sheet-topbar add-sheet-topbar--compact">
-            <button type="button" class="add-mode-pill" :class="{ open: addModeMenuOpen }" :aria-expanded="addModeMenuOpen" @click="addModeMenuOpen = !addModeMenuOpen; sourcePickerOpen = false">
-              <Search v-if="recordMode === 'search'" :size="13" />
-              <Pencil v-else-if="recordMode === 'manual'" :size="13" />
-              <Upload v-else :size="13" />
-              <span>{{ recordModeLabel }}</span>
-              <ChevronDown :size="13" />
-            </button>
-            <button
-              v-if="recordMode === 'search'"
-              type="button"
-              class="add-source-pill"
-              :class="{ open: sourcePickerOpen }"
-              :aria-expanded="sourcePickerOpen"
-              @click="sourcePickerOpen = !sourcePickerOpen; addModeMenuOpen = false"
-            >
-              <Database :size="12" />
-              <span>{{ activeSearchSource === 'auto' && tmdbSearchState === 'success' && tmdbResults.length ? `自动·${resolvedSourceMeta.shortLabel}` : activeSourceMeta.shortLabel }}</span>
-              <ChevronDown :size="12" />
-            </button>
-            <button type="button" class="add-sheet-close" aria-label="关闭添加电影" @click="closeRecordSheet"><X :size="18" /></button>
-          </div>
-
-          <Transition name="type-tray">
-            <div v-if="addModeMenuOpen" class="add-fold-drawer" role="tablist" aria-label="切换添加方式">
-              <button type="button" role="tab" :aria-selected="recordMode === 'search'" :class="{ selected: recordMode === 'search' }" @click="startRecord"><Search :size="13" />多源搜索</button>
-              <button type="button" role="tab" :aria-selected="recordMode === 'manual'" :class="{ selected: recordMode === 'manual' }" @click="startManualRecord"><Pencil :size="13" />手动录入</button>
-              <button type="button" role="tab" :aria-selected="recordMode === 'import'" :class="{ selected: recordMode === 'import' }" @click="startImport"><Upload :size="13" />导入片单</button>
+          <div class="add-sheet-head-anchor">
+            <div class="add-sheet-topbar add-sheet-topbar--compact">
+              <button type="button" class="add-mode-pill" :class="{ open: addModeMenuOpen }" :aria-expanded="addModeMenuOpen" @click="playTap(); addModeMenuOpen = !addModeMenuOpen; sourcePickerOpen = false">
+                <Search v-if="recordMode === 'search'" :size="13" />
+                <Pencil v-else-if="recordMode === 'manual'" :size="13" />
+                <Upload v-else :size="13" />
+                <span>{{ recordModeLabel }}</span>
+                <ChevronDown :size="13" />
+              </button>
+              <button
+                v-if="recordMode === 'search'"
+                type="button"
+                class="add-source-pill"
+                :class="{ open: sourcePickerOpen }"
+                :aria-expanded="sourcePickerOpen"
+                @click="playTap(); sourcePickerOpen = !sourcePickerOpen; addModeMenuOpen = false"
+              >
+                <Database :size="12" />
+                <span>{{ activeSearchSource === 'auto' && tmdbSearchState === 'success' && tmdbResults.length ? `自动·${resolvedSourceMeta.shortLabel}` : activeSourceMeta.shortLabel }}</span>
+                <ChevronDown :size="12" />
+              </button>
+              <button type="button" class="add-sheet-close" aria-label="关闭添加电影" @click="closeRecordSheet"><X :size="18" /></button>
             </div>
-          </Transition>
 
-          <Transition name="type-tray">
-            <div v-if="recordMode === 'search' && sourcePickerOpen" class="add-source-drawer">
-              <div class="source-switcher" role="tablist" aria-label="选择数据源">
-                <button v-for="src in SEARCH_SOURCE_OPTIONS" :key="src.id" type="button" role="tab" :aria-selected="activeSearchSource === src.id" :class="{ selected: activeSearchSource === src.id }" @click="selectSearchSource(src.id)">
-                  <span>{{ src.shortLabel }}</span>
+            <Transition name="type-tray">
+              <div v-if="addModeMenuOpen" class="add-fold-drawer" role="tablist" aria-label="切换添加方式">
+                <button type="button" role="tab" :aria-selected="recordMode === 'search'" :class="{ selected: recordMode === 'search' }" @click="startRecord"><Search :size="13" />多源搜索</button>
+                <button type="button" role="tab" :aria-selected="recordMode === 'manual'" :class="{ selected: recordMode === 'manual' }" @click="startManualRecord"><Pencil :size="13" />手动录入</button>
+                <button type="button" role="tab" :aria-selected="recordMode === 'import'" :class="{ selected: recordMode === 'import' }" @click="startImport"><Upload :size="13" />导入片单</button>
+              </div>
+            </Transition>
+
+            <Transition name="type-tray">
+              <div v-if="recordMode === 'search' && sourcePickerOpen" class="add-source-drawer">
+                <div class="source-switcher" role="tablist" aria-label="选择数据源">
+                  <button v-for="src in SEARCH_SOURCE_OPTIONS" :key="src.id" type="button" role="tab" :aria-selected="activeSearchSource === src.id" :class="{ selected: activeSearchSource === src.id }" @click="selectSearchSource(src.id)">
+                    <span>{{ src.shortLabel }}</span>
+                  </button>
+                </div>
+                <button type="button" class="add-source-settings-jump" @click="openTmdbSettingsFromRecord">
+                  <span>数据源设置与排序（{{ sourceOrderSummary }}）</span>
+                  <ArrowUpRight :size="13" />
                 </button>
               </div>
-              <button type="button" class="add-source-settings-jump" @click="openTmdbSettingsFromRecord">
-                <span>数据源设置与排序（{{ sourceOrderSummary }}）</span>
-                <ArrowUpRight :size="13" />
-              </button>
-            </div>
-          </Transition>
+            </Transition>
+          </div>
 
           <template v-if="recordMode === 'search'">
             <div v-if="tmdbSearchState === 'success' && tmdbResults.length" class="record-query-hero">
@@ -2604,8 +2665,16 @@ function navigateDetail(direction) {
                   <button @click="openSettingsSection('animation')"><i class="settings-icon settings-icon--animation"><PixelIcon name="sparkle" :size="20" /></i><span><strong>动画强度设置</strong><small>当前强度：{{ motionIntensity === 'high' ? '高' : motionIntensity === 'medium' ? '中' : '低' }}</small></span><ChevronRight :size="18" /></button>
                   <button @click="openSettingsSection('database')"><i class="settings-icon settings-icon--database"><PixelIcon name="database" :size="20" /></i><span><strong>数据库设置</strong><small>本地引擎、连接状态与数据概况</small></span><ChevronRight :size="18" /></button>
                   <button @click="openSettingsSection('tmdb')"><i class="settings-icon settings-icon--tmdb"><PixelIcon name="ticket" :size="20" /></i><span><strong>数据源设置</strong><small>Bangumi · TMDB · 豆瓣 · OMDb</small></span><ChevronRight :size="18" /></button>
+                  <button type="button" class="update-check-row" :class="{ 'has-update': appUpdateInfo?.hasUpdate }" @click="openAppUpdateModal">
+                    <i class="settings-icon settings-icon--update"><PixelIcon name="update" :size="20" /></i>
+                    <span>
+                      <strong>检查更新</strong>
+                      <small>{{ appUpdateInfo?.hasUpdate ? `发现新版本 v${appUpdateInfo.latestVersion} · 点击下载 APK` : `当前 v${appCurrentVersion} · 检测 GitHub 最新版本` }}</small>
+                    </span>
+                    <em class="update-version-badge" :class="{ 'is-new': appUpdateInfo?.hasUpdate }">{{ appUpdateInfo?.hasUpdate ? `NEW v${appUpdateInfo.latestVersion}` : `v${appCurrentVersion}` }}</em>
+                  </button>
                 </div>
-                <p class="settings-footnote settings-piece" style="--settings-order: 3">所有设置只保存在当前浏览器中。</p>
+                <p class="settings-footnote settings-piece" style="--settings-order: 3">CineLog v{{ appCurrentVersion }} · 所有设置只保存在当前设备中。</p>
               </template>
 
               <template v-else-if="settingsSection === 'profile'">
@@ -2783,6 +2852,15 @@ function navigateDetail(direction) {
         :fallback-date="localDateKey()"
         @close="closeWatchedCelebration"
         @rate="rateCelebratedMovie"
+      />
+      <AppUpdateModal
+        :open="appUpdateOpen"
+        :checking="appUpdateChecking"
+        :current-version="appCurrentVersion"
+        :update-info="appUpdateInfo"
+        :error-message="appUpdateError"
+        @close="appUpdateOpen = false"
+        @recheck="runAppUpdateCheck"
       />
     </section>
   </main>

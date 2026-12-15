@@ -649,10 +649,16 @@ function spinRandomMovie() {
         >
           <div class="htb-bento-card__top">
             <span class="htb-bento-icon is-lilac"><PixelIcon name="dice" :size="16" /></span>
-            <span class="htb-bento-pill">扭蛋抽片</span>
+            <span class="htb-bento-pill">
+              <PixelIcon name="sparkle" :size="9" />
+              <span>扭蛋抽片</span>
+            </span>
           </div>
           <strong class="htb-bento-card__title">今晚看哪部？</strong>
-          <small class="htb-bento-card__sub">{{ gachaSubtitle }}</small>
+          <div class="htb-gacha-foot">
+            <small class="htb-bento-card__sub">{{ gachaSubtitle }}</small>
+            <span class="htb-gacha-go" aria-hidden="true">开抽 ›</span>
+          </div>
         </button>
 
         <div class="htb-bento-card htb-taste-card">
@@ -671,9 +677,10 @@ function spinRandomMovie() {
           <strong class="htb-bento-card__title">常看口味</strong>
           <div v-if="topGenres.length" class="htb-taste-chips">
             <button
-              v-for="item in topGenres.slice(0, 3)"
+              v-for="(item, idx) in topGenres.slice(0, 3)"
               :key="item.label"
               type="button"
+              :class="`is-tone-${idx}`"
               @click="emit('open-library', { filter: 'all', genre: item.label })"
             >
               <span>{{ item.label }}</span>

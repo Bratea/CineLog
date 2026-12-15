@@ -744,7 +744,8 @@ onBeforeUnmount(() => {
 .movie-detail.motion-medium.is-switching :is(.detail-backdrop,.detail-topbar,.detail-scroll) { opacity:.86; }
 .movie-detail.motion-low.is-switching :is(.detail-backdrop,.detail-topbar,.detail-scroll) { opacity:.94; }
 
-.detail-topbar { position:absolute; z-index:5; top:max(36px,calc(env(safe-area-inset-top) + 12px)); right:18px; left:18px; display:flex; align-items:center; justify-content:space-between; }
+.detail-topbar { position:absolute; z-index:5; top:max(36px,calc(env(safe-area-inset-top) + 12px)); right:18px; left:18px; display:flex; align-items:center; justify-content:space-between; isolation:isolate; }
+.detail-topbar:has(.detail-fixed-title)::before { content:''; position:absolute; z-index:-1; inset:-52px -18px -22px; background:linear-gradient(180deg,rgba(14,13,28,.96) 0%,rgba(14,13,28,.84) 56%,rgba(14,13,28,.34) 84%,transparent 100%); pointer-events:none; }
 .detail-topbar button { display:grid; place-items:center; width:42px; height:42px; padding:0; color:#1b152d; border:2px solid #f0e3c3; border-radius:10px; background:#ffd44d; box-shadow:inset 0 2px 0 rgba(255,255,255,.5),3px 3px 0 #07060f; }
 .detail-topbar button.active { color:#260d12; border-color:#f0e3c3; background:#ff7a6e; }
 .detail-topbar button:active { transform:translate3d(2px,2px,0) !important; box-shadow:1px 1px 0 #07060f; }
@@ -752,9 +753,9 @@ onBeforeUnmount(() => {
 .detail-fixed-title strong { overflow:hidden; color:#faf2df; font-size:10px; font-weight:900; text-overflow:ellipsis; white-space:nowrap; }
 .detail-fixed-title small { margin-top:2px; color:#c2b9d6; font-size:6px; }
 
-.detail-scroll { position:absolute; inset:0; padding:0 18px 112px; overflow-y:auto; scrollbar-width:none; overscroll-behavior:contain; contain:layout style; }
+.detail-scroll { position:absolute; inset:0; padding:0 18px 144px; overflow-y:auto; scrollbar-width:none; overscroll-behavior:contain; contain:layout style; }
 .detail-scroll::-webkit-scrollbar { display:none; }
-.detail-hero-copy { display:flex; min-height:520px; flex-direction:column; justify-content:end; padding:100px 3px 28px; animation:detail-copy-in .58s cubic-bezier(.16,1,.3,1) .14s both; }
+.detail-hero-copy { display:flex; min-height:min(460px, 60vh); flex-direction:column; justify-content:end; padding:92px 3px 24px; animation:detail-copy-in .58s cubic-bezier(.16,1,.3,1) .14s both; }
 .detail-cover-card { width:106px; aspect-ratio:2/3; margin:0 0 14px; padding:0; overflow:hidden; cursor:zoom-in; border:2.5px solid #f0e3c3; border-radius:10px; background:#1c1b33; box-shadow:4px 4px 0 #07060f; animation:title-rise .42s cubic-bezier(.22,1.22,.36,1) .04s both; }
 .detail-cover-card img { display:block; width:100%; height:100%; object-fit:contain; }
 .detail-original { margin:0 0 7px; color:#d2c8e6; font:700 11px ui-monospace,'Cascadia Mono',monospace; letter-spacing:.04em; animation:title-rise .42s cubic-bezier(.22,1.22,.36,1) .03s both; }
@@ -765,6 +766,7 @@ onBeforeUnmount(() => {
 .detail-meta i { width:3px; height:3px; border-radius:50%; background:rgba(255,255,255,.45); }
 
 .detail-content { display:grid; gap:18px; padding-bottom:28px; }
+.detail-end { justify-self:center; padding:5px 13px; border:1.5px solid rgba(240,227,195,.36); border-radius:999px; background:rgba(18,16,34,.82); color:rgba(250,242,223,.9); font-size:9px; font-weight:800; letter-spacing:.04em; }
 .detail-tagline { margin:0 4px 2px; color:var(--accent); font:13px/1.6 Georgia,'Songti SC',serif; }
 .detail-load-state { display:flex; align-items:center; gap:7px; padding:10px 12px; color:rgba(247,241,232,.66); border:1px solid rgba(255,255,255,.08); border-radius:13px; background:rgba(255,255,255,.04); font-size:9px; }
 .detail-load-state svg { color:var(--accent); animation:loading-spin .9s linear infinite; }
@@ -836,7 +838,6 @@ onBeforeUnmount(() => {
 .record-grid strong small { font-size:8px; }
 .record-grid>div+div strong { color:rgba(247,241,232,.82); font-size:12px; }
 .record-panel blockquote { margin:15px 0 0; padding-top:13px; color:rgba(255,249,236,.82); border-top:1px solid rgba(240,227,195,.18); font:11px/1.65 Georgia,'Songti SC',serif; }
-.detail-end { padding:9px 0 2px; color:rgba(247,241,232,.26); font-size:8px; text-align:center; }
 
 .stills-rail { display:flex; gap:10px; overflow-x:auto; margin-top:14px; padding-bottom:5px; scrollbar-width:none; scroll-snap-type:x mandatory; overscroll-behavior-inline:contain; touch-action:pan-x; }
 .stills-rail::-webkit-scrollbar { display:none; }
