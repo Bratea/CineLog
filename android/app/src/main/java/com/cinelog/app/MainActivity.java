@@ -1,7 +1,10 @@
 package com.cinelog.app;
 
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -13,6 +16,12 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         if (getBridge() == null || getBridge().getWebView() == null) return;
 
+        WebView webView = getBridge().getWebView();
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            webView.getSettings().setOffscreenPreRaster(true);
+        }
+
         SharedPreferences preferences = getSharedPreferences(RUNTIME_PREFS, MODE_PRIVATE);
         int currentAssetsVersion;
         try {
@@ -23,8 +32,8 @@ public class MainActivity extends BridgeActivity {
         if (preferences.getInt(WEB_ASSETS_VERSION, -1) == currentAssetsVersion) return;
 
         preferences.edit().putInt(WEB_ASSETS_VERSION, currentAssetsVersion).apply();
-        getBridge().getWebView().post(() -> {
-            getBridge().getWebView().clearCache(true);
+        webView.post(() -> {
+            webView.clearCache(true);
             getBridge().reload();
         });
     }

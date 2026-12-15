@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Capacitor } from '@capacitor/core'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Check, ChevronRight, ChevronUp, Star } from 'lucide-vue-next'
-import cinematicAnimeCollage from '../assets/cinematic-anime-collage.png'
-import { designPx, designRem } from '../utils/responsive'
+import cinematicAnimeCollage from '../assets/cinematic-anime-collage.webp'
+import { designPx } from '../utils/responsive'
 import type { Movie } from '../types'
 
 const props = withDefaults(defineProps<{
@@ -16,81 +15,117 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits(['mark-watched', 'open-detail'])
 
 const activeIndex = ref(0)
-const deck = ref(null)
-const glowCanvas = ref(null)
-const dragStart = ref(null)
-const dragX = ref(0)
-const dragY = ref(0)
-const dragAxis = ref(null)
+const deck = ref<HTMLElement | null>(null)
+const dragStart = ref<{ x: number; y: number } | null>(null)
+const dragAxis = ref<'horizontal' | 'vertical' | null>(null)
 const isDragging = ref(false)
 const isOpeningDetail = ref(false)
 const isReturning = ref(false)
-const swipeStartX = ref(null)
+const swipeStartX = ref<number | null>(null)
 const swipeX = ref(0)
 const swipeMax = ref(0)
 const isSwiping = ref(false)
 const swipeSettled = ref(false)
 const swipeArmed = ref(false)
 
-let openTimer
-let returnTimer
-let swipeArmTimer
+let openTimer: number | undefined
+let returnTimer: number | undefined
+let swipeArmTimer: number | undefined
+let swipeSettleTimer: number | undefined
+let swipeResetTimer: number | undefined
 let lastDragY = 0
 let lastDragTime = 0
 let dragVelocityY = 0
 let dragFrame = 0
+let swipeFrame = 0
 let latestDragX = 0
 let latestDragY = 0
-
-let renderer
-let scene
-let camera
-let material
-let frame
-let resizeObserver
+let latestSwipeX = 0
+let settleFrame = 0
 
 const activeMovie = computed(() => props.movies[activeIndex.value])
 const cardMovies = computed(() => {
   const count = props.movies.length
   if (!count) return []
-  return props.movies.map((movie, index) => ({
-    ...movie,
-    offset: (index - activeIndex.value + count + Math.floor(count / 2)) % count - Math.floor(count / 2),
-  })).filter((movie) => Math.abs(movie.offset) <= 1)
+  const half = Math.floor(count / 2)
+  const items: Array<{ movie: Movie; offset: number; posterBg: string }> = []
+  const base = props.imageBase.replace(/\/$/, '')
+  for (let index = 0; index < count; index++) {
+    const offset = (index - activeIndex.value + count + half) % count - half
+    if (Math.abs(offset) <= 1) {
+      const movie = props.movies[index]
+      const path = movie.posterUrl || movie.poster_path || movie.backdropUrl || movie.backdrop_path
+      let posterBg = ''
+      if (path) {
+        const src = path.startsWith('http') ? path : `${base}/w500${path}`
+        posterBg = `url(${src})`
+      } else if (movie.poster === 'demon') {
+        posterBg = `url(${cinematicAnimeCollage})`
+      }
+      items.push({ movie, offset, posterBg })
+    }
+  }
+  return items
 })
 
-const visualOffset = (offset) => offset + dragX.value / 300
 const detailMotion = computed(() => ({
-  low: { distance: 76, duration: 170 },
-  medium: { distance: 96, duration: 280 },
-  high: { distance: 112, duration: 360 },
+  low: { distance: 72, duration: 140 },
+  medium: { distance: 86, duration: 190 },
+  high: { distance: 96, duration: 220 },
 }[props.motionIntensity]))
-const openProgress = computed(() => Math.min(1, Math.max(0, -dragY.value / detailMotion.value.distance)))
 
-function move(direction) {
+const glowStyle = computed(() => {
+  const palette = activeMovie.value?.poster === 'demon'
+    ? 'rgba(242, 120, 26, .34)'
+    : activeMovie.value?.poster === 'coco'
+      ? 'rgba(125, 79, 212, .34)'
+      : 'rgba(46, 143, 209, .3)'
+  return { '--glow-color': palette }
+})
+
+function applyDeckVars(x: number, y: number) {
+  const el = deck.value
+  if (!el) return
+  const dragRatio = x / 300
+  const progress = Math.min(1, Math.max(0, -y / detailMotion.value.distance))
+  el.style.setProperty('--drag-ratio', String(dragRatio))
+  el.style.setProperty('--open-progress', String(progress))
+}
+
+function commitDragPosition() {
+  dragFrame = 0
+  applyDeckVars(latestDragX, latestDragY)
+}
+
+function scheduleDragPosition() {
+  if (!dragFrame) dragFrame = window.requestAnimationFrame(commitDragPosition)
+}
+
+function move(direction: number) {
   const count = props.movies.length
   if (!count) return
   activeIndex.value = (activeIndex.value + direction + count) % count
 }
 
-function pointerDown(event) {
-  if (isOpeningDetail.value || event.target.closest('.watch-slider')) return
+function pointerDown(event: PointerEvent) {
+  const target = event.target as HTMLElement | null
+  if (isOpeningDetail.value || target?.closest('.watch-slider')) return
   window.clearTimeout(returnTimer)
+  window.cancelAnimationFrame(settleFrame)
   isReturning.value = false
   dragStart.value = { x: event.clientX, y: event.clientY }
-  dragX.value = 0
-  dragY.value = 0
   latestDragX = 0
   latestDragY = 0
+  applyDeckVars(0, 0)
   dragVelocityY = 0
   dragAxis.value = null
   isDragging.value = true
   lastDragY = event.clientY
   lastDragTime = event.timeStamp || performance.now()
-  event.currentTarget.setPointerCapture?.(event.pointerId)
+  ;(event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId)
 }
 
-function pointerMove(event) {
+function pointerMove(event: PointerEvent) {
   if (dragStart.value === null) return
   const deltaX = event.clientX - dragStart.value.x
   const deltaY = event.clientY - dragStart.value.y
@@ -122,35 +157,38 @@ function pointerUp() {
     commitDragPosition()
   }
   const shouldOpenDetail = dragAxis.value === 'vertical' && (latestDragY < -58 || (latestDragY < -40 && dragVelocityY < -.72))
-  let horizontalSettle = null
+  let horizontalSettle: number | null = null
   if (shouldOpenDetail) {
     beginDetailOpen(activeMovie.value)
   } else if (dragAxis.value === 'horizontal' && Math.abs(latestDragX) > 46) {
     const direction = latestDragX > 0 ? -1 : 1
     horizontalSettle = latestDragX + direction * 300
     move(direction)
-    dragX.value = horizontalSettle
+    applyDeckVars(horizontalSettle, 0)
   } else if (dragAxis.value === 'vertical' && latestDragY !== 0) {
     isReturning.value = true
     window.clearTimeout(returnTimer)
-    returnTimer = window.setTimeout(() => { isReturning.value = false }, 640)
+    returnTimer = window.setTimeout(() => { isReturning.value = false }, 520)
   }
 
   dragStart.value = null
-  if (!isOpeningDetail.value) dragY.value = 0
-  latestDragX = 0
-  latestDragY = isOpeningDetail.value ? latestDragY : 0
   dragVelocityY = 0
   dragAxis.value = null
   isDragging.value = false
   if (horizontalSettle !== null) {
-    nextTick(() => requestAnimationFrame(() => { dragX.value = 0 }))
-  } else {
-    dragX.value = 0
+    latestDragX = 0
+    latestDragY = 0
+    nextTick(() => {
+      settleFrame = window.requestAnimationFrame(() => applyDeckVars(0, 0))
+    })
+  } else if (!isOpeningDetail.value) {
+    latestDragX = 0
+    latestDragY = 0
+    applyDeckVars(0, 0)
   }
 }
 
-function beginDetailOpen(movie) {
+function beginDetailOpen(movie: Movie | undefined) {
   if (!movie || isOpeningDetail.value) return
   if (props.motionIntensity === 'low') {
     emit('open-detail', movie)
@@ -158,63 +196,32 @@ function beginDetailOpen(movie) {
   }
   isOpeningDetail.value = true
   latestDragY = -detailMotion.value.distance
-  dragY.value = latestDragY
-  startGlow()
+  applyDeckVars(0, latestDragY)
   openTimer = window.setTimeout(() => emit('open-detail', movie), detailMotion.value.duration)
-}
-
-function commitDragPosition() {
-  dragFrame = 0
-  dragX.value = latestDragX
-  dragY.value = latestDragY
-}
-
-function scheduleDragPosition() {
-  if (!dragFrame) dragFrame = window.requestAnimationFrame(commitDragPosition)
 }
 
 function resetOpenState() {
   window.clearTimeout(openTimer)
   window.clearTimeout(returnTimer)
-  cancelAnimationFrame(frame)
-  cancelAnimationFrame(dragFrame)
+  window.cancelAnimationFrame(dragFrame)
+  window.cancelAnimationFrame(settleFrame)
   dragFrame = 0
+  settleFrame = 0
   isOpeningDetail.value = false
   isReturning.value = false
   dragStart.value = null
-  dragX.value = 0
-  dragY.value = 0
   latestDragX = 0
   latestDragY = 0
+  applyDeckVars(0, 0)
   dragVelocityY = 0
   dragAxis.value = null
   isDragging.value = false
 }
 
-function posterStyle(movie) {
-  // 首页卡片使用竖版海报作为主体；横版背景只在没有海报时兜底。
-  const path = movie.posterUrl || movie.poster_path || movie.backdropUrl || movie.backdrop_path
-  if (path) {
-    const src = path.startsWith('http') ? path : `${props.imageBase.replace(/\/$/, '')}/w500${path}`
-    return { backgroundImage: `url(${src})` }
-  }
-  return movie.poster === 'demon' ? { backgroundImage: `url(${cinematicAnimeCollage})` } : {}
-}
-
-function cardStyle(offset) {
-  const value = visualOffset(offset)
+function cardStyle(offset: number) {
   const isActive = Math.abs(offset) < 0.1
-  const progress = isActive ? openProgress.value : 0
   return {
-    '--x': `${value * 58}%`,
-    '--rotate': `${value * 5}deg`,
-    '--tilt': `${value * -6}deg`,
-    '--lift': isActive ? designRem(progress * -50) : designRem(12),
-    '--scale': isActive ? 1 + progress * .075 : 0.9,
-    '--open-tilt': isActive ? `${progress * -1.6}deg` : '0deg',
-    '--open-progress': progress,
-    '--opacity': isActive ? 1 : 0.76,
-    '--blur': isActive ? designRem(0) : designRem(.35),
+    '--offset': offset,
     '--z': isActive ? 3 : offset < 0 ? 1 : 2,
   }
 }
@@ -222,24 +229,36 @@ function cardStyle(offset) {
 function resetSwipe() {
   swipeStartX.value = null
   swipeX.value = 0
+  latestSwipeX = 0
   swipeMax.value = 0
   isSwiping.value = false
   swipeSettled.value = false
   swipeArmed.value = false
   window.clearTimeout(swipeArmTimer)
+  window.clearTimeout(swipeSettleTimer)
+  window.clearTimeout(swipeResetTimer)
+  window.cancelAnimationFrame(swipeFrame)
+  swipeFrame = 0
 }
 
-function watchSwipeDown(event) {
+function watchSwipeDown(event: PointerEvent) {
   if (swipeSettled.value) return
+  const target = event.currentTarget as HTMLElement | null
   swipeStartX.value = event.clientX
-  swipeMax.value = Math.max(0, event.currentTarget.clientWidth - designPx(44))
+  swipeMax.value = Math.max(1, (target?.clientWidth || 0) - designPx(44))
   isSwiping.value = true
-  event.currentTarget.setPointerCapture?.(event.pointerId)
+  target?.setPointerCapture?.(event.pointerId)
 }
 
-function watchSwipeMove(event) {
+function watchSwipeMove(event: PointerEvent) {
   if (!isSwiping.value || swipeStartX.value === null) return
-  swipeX.value = Math.max(0, Math.min(swipeMax.value, event.clientX - swipeStartX.value))
+  latestSwipeX = Math.max(0, Math.min(swipeMax.value, event.clientX - swipeStartX.value))
+  if (!swipeFrame) {
+    swipeFrame = window.requestAnimationFrame(() => {
+      swipeFrame = 0
+      swipeX.value = latestSwipeX
+    })
+  }
 }
 
 function completeWatchSwipe() {
@@ -254,20 +273,25 @@ function completeWatchSwipe() {
   swipeSettled.value = true
   isSwiping.value = false
   const movie = activeMovie.value
-  window.setTimeout(() => emit('mark-watched', { id: movie.id, title: movie.title, source: 'carousel-swipe' }), 1050)
+  swipeSettleTimer = window.setTimeout(() => emit('mark-watched', { id: movie.id, title: movie.title, source: 'carousel-swipe' }), 1050)
 }
 
 function armWatchSwipe() {
   swipeArmed.value = true
   isSwiping.value = false
   swipeX.value = swipeMax.value
-  window.setTimeout(() => { swipeX.value = 0 }, 180)
+  swipeResetTimer = window.setTimeout(() => { swipeX.value = 0 }, 180)
   window.clearTimeout(swipeArmTimer)
   swipeArmTimer = window.setTimeout(() => { swipeArmed.value = false }, 2600)
 }
 
 function watchSwipeUp() {
   if (!isSwiping.value) return
+  if (swipeFrame) {
+    window.cancelAnimationFrame(swipeFrame)
+    swipeFrame = 0
+    swipeX.value = latestSwipeX
+  }
   if (swipeX.value >= swipeMax.value * .82) completeWatchSwipe()
   else {
     swipeX.value = 0
@@ -276,89 +300,26 @@ function watchSwipeUp() {
   swipeStartX.value = null
 }
 
-function renderGlow(time = 0) {
-  if (!renderer || !scene || !material) return
-  if (!props.active || !isOpeningDetail.value) {
-    frame = 0
-    return
-  }
-  material.uniforms.uTime.value = time * 0.0005
-  material.uniforms.uPointer.value = dragX.value / 110
-  const palette = activeMovie.value?.poster === 'demon' ? [0.95, 0.47, 0.1] : activeMovie.value?.poster === 'coco' ? [0.49, 0.31, 0.83] : [0.18, 0.56, 0.82]
-  material.uniforms.uColor.value.setRGB(...palette)
-  renderer.render(scene, camera)
-  frame = requestAnimationFrame(renderGlow)
-}
+const swipeProgress = computed(() => {
+  if (swipeSettled.value) return 1
+  if (!swipeMax.value) return 0
+  return Math.min(1, Math.max(0, (swipeX.value + 42) / (swipeMax.value + 44)))
+})
 
-function startGlow() {
-  if (!renderer || frame) return
-  frame = requestAnimationFrame(renderGlow)
-}
-
-async function setupThree() {
-  if (Capacitor.isNativePlatform()) return
-  const canvas = glowCanvas.value
-  const container = deck.value
-  if (!canvas || !container) return
-
-  const THREE = await import('three')
-  if (!glowCanvas.value || !deck.value) return
-
-  renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'low-power' })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25))
-  scene = new THREE.Scene()
-  camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-  material = new THREE.ShaderMaterial({
-    transparent: true,
-    uniforms: {
-      uTime: { value: 0 },
-      uPointer: { value: 0 },
-      uResolution: { value: new THREE.Vector2(1, 1) },
-      uColor: { value: new THREE.Color(0.95, 0.47, 0.1) },
-    },
-    vertexShader: 'void main(){ gl_Position = vec4(position, 1.0); }',
-    fragmentShader: `
-      uniform float uTime;
-      uniform float uPointer;
-      uniform vec2 uResolution;
-      uniform vec3 uColor;
-      void main() {
-        vec2 uv = gl_FragCoord.xy / uResolution;
-        float left = smoothstep(.82, .12, distance(uv, vec2(.12 + sin(uTime) * .04 + uPointer * .05, .52)));
-        float right = smoothstep(.77, .10, distance(uv, vec2(.88 + cos(uTime * 1.2) * .03 + uPointer * .05, .4)));
-        float aura = max(left, right) * .24;
-        gl_FragColor = vec4(uColor * aura, aura);
-      }
-    `,
-  })
-  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material))
-
-  const resize = () => {
-    const { width, height } = container.getBoundingClientRect()
-    renderer.setSize(width, height, false)
-    material.uniforms.uResolution.value.set(width * renderer.getPixelRatio(), height * renderer.getPixelRatio())
-  }
-  resizeObserver = new ResizeObserver(resize)
-  resizeObserver.observe(container)
-  resize()
-  renderer.render(scene, camera)
-}
-
-watch(activeIndex, () => nextTick())
 watch(() => props.movies, () => { activeIndex.value = 0; resetSwipe() })
 watch(() => props.active, (active) => {
   if (!active) resetOpenState()
 })
-onMounted(setupThree)
+
 onBeforeUnmount(() => {
   window.clearTimeout(openTimer)
   window.clearTimeout(returnTimer)
   window.clearTimeout(swipeArmTimer)
-  cancelAnimationFrame(frame)
-  cancelAnimationFrame(dragFrame)
-  resizeObserver?.disconnect()
-  material?.dispose()
-  renderer?.dispose()
+  window.clearTimeout(swipeSettleTimer)
+  window.clearTimeout(swipeResetTimer)
+  window.cancelAnimationFrame(dragFrame)
+  window.cancelAnimationFrame(settleFrame)
+  window.cancelAnimationFrame(swipeFrame)
 })
 </script>
 
@@ -367,14 +328,15 @@ onBeforeUnmount(() => {
     <div
       ref="deck"
       class="deck"
-      :class="[`motion-${motionIntensity}`, { dragging: isDragging, returning: isReturning, 'pulling-detail': isDragging && dragAxis === 'vertical', 'opening-detail': isOpeningDetail }]"
+      :class="[`motion-${motionIntensity}`, { dragging: isDragging, returning: isReturning, inactive: !active, 'pulling-detail': isDragging && dragAxis === 'vertical', 'opening-detail': isOpeningDetail }]"
+      style="--drag-ratio: 0; --open-progress: 0"
       @pointerdown="pointerDown"
       @pointermove="pointerMove"
       @pointerup="pointerUp"
       @pointercancel="pointerUp"
       @dragstart.prevent
     >
-      <canvas ref="glowCanvas" class="three-glow" aria-hidden="true"></canvas>
+      <div class="three-glow" :style="glowStyle" aria-hidden="true"></div>
 
       <div v-if="!movies.length" class="empty-deck">
         <Check :size="21" stroke-width="2.5" />
@@ -383,28 +345,28 @@ onBeforeUnmount(() => {
       </div>
 
       <article
-        v-for="movie in cardMovies"
-        :key="movie.id"
+        v-for="item in cardMovies"
+        :key="item.movie.id"
         class="album-card"
-        :class="[`album-card--${movie.poster}`, { 'active-card': movie.offset === 0 }]"
-        :style="cardStyle(movie.offset)"
-        :aria-label="movie.offset === 0 ? `向上推动 ${movie.title} 查看详情` : undefined"
+        :class="[`album-card--${item.movie.poster}`, { 'active-card': item.offset === 0 }]"
+        :style="cardStyle(item.offset)"
+        :aria-label="item.offset === 0 ? `向上推动 ${item.movie.title} 查看详情` : undefined"
       >
-        <div class="poster-image" :style="posterStyle(movie)"></div>
-        <div v-if="movie.offset === 0" class="album-info">
-          <p>{{ movie.meta }} · {{ movie.year }}</p>
-          <h2>{{ movie.title }}</h2>
-          <div v-if="movie.watched" class="watched-card-footer">
-            <span class="card-stars" :aria-label="`评分 ${movie.rating ?? 0} 分`">
-              <Star v-for="star in 5" :key="star" :size="13" :class="{ filled: star <= Math.round((movie.rating || 0) / 2) }" :fill="star <= Math.round((movie.rating || 0) / 2) ? 'currentColor' : 'none'" />
+        <div class="poster-image" :style="item.posterBg ? { backgroundImage: item.posterBg } : undefined"></div>
+        <div v-if="item.offset === 0" class="album-info">
+          <p>{{ item.movie.meta }} · {{ item.movie.year }}</p>
+          <h2>{{ item.movie.title }}</h2>
+          <div v-if="item.movie.watched" class="watched-card-footer">
+            <span class="card-stars" :aria-label="`评分 ${item.movie.rating ?? 0} 分`">
+              <Star v-for="star in 5" :key="star" :size="13" :class="{ filled: star <= Math.round((item.movie.rating || 0) / 2) }" :fill="star <= Math.round((item.movie.rating || 0) / 2) ? 'currentColor' : 'none'" />
             </span>
-            <time>{{ movie.watched ? (movie.watchedDate || movie.recordDate || '未记录日期') : (movie.releaseDate || movie.release_date || movie.year) }}</time>
+            <time>{{ item.movie.watched ? (item.movie.watchedDate || item.movie.recordDate || '未记录日期') : (item.movie.releaseDate || item.movie.release_date || item.movie.year) }}</time>
           </div>
           <div v-else class="album-bottom">
             <div
               class="watch-slider"
               :class="{ swiping: isSwiping, armed: swipeArmed, settled: swipeSettled }"
-              :style="{ '--swipe-x': `${swipeX}px` }"
+              :style="{ '--swipe-x': `${swipeX}px`, '--swipe-scale': swipeProgress }"
               role="slider"
               tabindex="0"
               aria-label="向右滑动标记为已观看"
@@ -425,7 +387,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
-        <div v-if="movie.offset === 0" class="pull-detail-hint" aria-hidden="true">
+        <div v-if="item.offset === 0" class="pull-detail-hint" aria-hidden="true">
           <ChevronUp :size="13" stroke-width="2.4" />
           <span>向上拖动展开</span>
         </div>
@@ -440,31 +402,31 @@ onBeforeUnmount(() => {
 
 <style lang="scss" scoped>
 .album { position: relative; top: 12px; margin: 0; }
-.deck { position: relative; height: 384px; margin: 0 15px; overflow: hidden; border-radius: 30px; background: transparent; touch-action: none; user-select: none; perspective: 1250px; }
+.deck { position: relative; height: 384px; margin: 0 15px; overflow: hidden; border-radius: 30px; background: transparent; touch-action: none; user-select: none; perspective: 1250px; contain: layout style; }
 .deck.pulling-detail,
 .deck.opening-detail { overflow: visible; }
-.three-glow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; }
-.album-card { position: absolute; z-index: var(--z); bottom: 0; left: 50%; width: min(59vw, 258px); height: 378px; overflow: hidden; color: #fff; border: 1px solid rgba(255,255,255,.38); border-radius: calc(27px - var(--open-progress, 0) * 5px); box-shadow: 0 calc(19px + var(--open-progress, 0) * 12px) 30px rgba(9, 10, 14, calc(.19 + var(--open-progress, 0) * .13)); opacity: var(--opacity); transform-origin: center bottom; transform: translateX(calc(-50% + var(--x))) translateY(var(--lift)) rotateZ(var(--tilt)) rotateX(var(--open-tilt,0deg)) rotateY(calc(var(--rotate) * -.45)) scale(var(--scale)); filter: blur(var(--blur)); transition: transform 720ms cubic-bezier(.16, 1, .3, 1), opacity 520ms ease, filter 520ms ease, border-radius 420ms ease, box-shadow 420ms ease; will-change: transform; backface-visibility: hidden; animation: card-rise .62s cubic-bezier(.16, 1,.3, 1) both; }
-.album-card.active-card { cursor: ns-resize; }
+.three-glow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; background: radial-gradient(circle at 14% 52%, var(--glow-color, rgba(46, 143, 209, .3)), transparent 54%), radial-gradient(circle at 86% 40%, var(--glow-color, rgba(46, 143, 209, .3)), transparent 50%); }
+.album-card { --v: calc(var(--offset, 0) + var(--drag-ratio, 0)); position: absolute; z-index: var(--z); bottom: 6px; left: 50%; width: min(59vw, 258px); height: 372px; overflow: hidden; color: #fffaf0; border: 2.5px solid var(--px-border, #231c38); border-radius: 16px; box-shadow: 5px 5px 0 var(--px-shadow, #231c38); opacity: .78; transform-origin: center bottom; transform: translate3d(calc(-50% + var(--v) * 58%), 12px, 0) rotateZ(calc(var(--v) * -5deg)) scale(.9); transition: transform 280ms cubic-bezier(.22, 1, .36, 1), opacity 200ms ease; will-change: transform; backface-visibility: hidden; contain: layout style paint; }
+.album-card.active-card { opacity: 1; cursor: ns-resize; border-color: var(--px-border, #231c38); box-shadow: 6px 6px 0 var(--px-shadow, #231c38); transform: translate3d(calc(-50% + var(--v) * 58%), calc(var(--open-progress, 0) * -50px), 0) rotateZ(calc(var(--v) * -5deg)) scale(calc(1 + var(--open-progress, 0) * .065)); }
 .dragging .album-card { transition: none; }
-.returning .album-card.active-card { transition:transform .52s cubic-bezier(.16,1,.3,1),border-radius .38s ease,box-shadow .38s ease; }
-.opening-detail .album-card.active-card { z-index: 6; border-radius: 17px; box-shadow: 0 38px 74px rgba(9,10,14,.42); }
-.motion-high.opening-detail .album-card:not(.active-card) { opacity:0 !important; transform:translateX(calc(-50% + var(--x))) translateY(44px) scale(.78); transition:transform .7s cubic-bezier(.16,1,.3,1),opacity .46s ease; }
-.motion-high.opening-detail .album-card.active-card { animation:card-open-lift-high .7s cubic-bezier(.16,1,.3,1) both; transition:border-radius .64s ease,box-shadow .64s ease; }
-.motion-high.opening-detail .active-card .poster-image { animation:poster-open-lift-high .7s cubic-bezier(.16,1,.3,1) both; }
-.motion-high.opening-detail .active-card .album-info { animation:card-info-release-high .54s cubic-bezier(.16,1,.3,1) both; }
-.motion-high.opening-detail .three-glow { opacity:.2; transform:scale(1.08); transition:opacity .58s ease,transform .7s cubic-bezier(.16,1,.3,1); }
-.motion-medium.opening-detail .album-card:not(.active-card) { opacity:0 !important; transform:translateX(calc(-50% + var(--x))) translateY(32px) scale(.84); transition:transform .44s cubic-bezier(.2,.8,.2,1),opacity .3s ease; }
-.motion-medium.opening-detail .album-card.active-card { animation:card-open-lift-medium .44s cubic-bezier(.2,.8,.2,1) both; transition:border-radius .4s ease,box-shadow .4s ease; }
-.motion-medium.opening-detail .active-card .poster-image { animation:poster-open-lift-medium .44s cubic-bezier(.2,.8,.2,1) both; }
-.motion-medium.opening-detail .active-card .album-info { animation:card-info-release-medium .32s ease-out both; }
-.motion-medium.opening-detail .three-glow { opacity:.14; transform:scale(1.04); transition:opacity .32s ease,transform .44s ease; }
-.motion-low.opening-detail .album-card:not(.active-card) { opacity:0 !important; transform:translateX(calc(-50% + var(--x))) translateY(16px) scale(.92); transition:transform .2s ease-out,opacity .16s ease; }
-.motion-low.opening-detail .album-card.active-card { animation:card-open-lift-low .23s ease-out both; transition:border-radius .2s ease,box-shadow .2s ease; }
-.motion-low.opening-detail .active-card .poster-image { animation:poster-open-lift-low .23s ease-out both; }
+.returning .album-card.active-card { transition: transform .26s cubic-bezier(.22,1,.36,1); }
+.opening-detail .album-card.active-card { z-index: 6; }
+.motion-high.opening-detail .album-card:not(.active-card) { opacity:0 !important; transform:translate3d(calc(-50% + var(--v) * 58%), 32px, 0) scale(.84); transition:transform .24s cubic-bezier(.22,1,.36,1),opacity .18s ease; }
+.motion-high.opening-detail .album-card.active-card { animation:card-open-lift-high .26s cubic-bezier(.22,1,.36,1) both; }
+.motion-high.opening-detail .active-card .poster-image { animation:poster-open-lift-high .26s cubic-bezier(.22,1,.36,1) both; }
+.motion-high.opening-detail .active-card .album-info { animation:card-info-release-high .2s ease-out both; }
+.motion-high.opening-detail .three-glow { opacity:.36; transform:scale(1.04); transition:opacity .2s ease,transform .24s cubic-bezier(.22,1,.36,1); }
+.motion-medium.opening-detail .album-card:not(.active-card) { opacity:0 !important; transform:translate3d(calc(-50% + var(--v) * 58%), 32px, 0) scale(.84); transition:transform .38s cubic-bezier(.2,.8,.2,1),opacity .26s ease; }
+.motion-medium.opening-detail .album-card.active-card { animation:card-open-lift-medium .38s cubic-bezier(.2,.8,.2,1) both; }
+.motion-medium.opening-detail .active-card .poster-image { animation:poster-open-lift-medium .38s cubic-bezier(.2,.8,.2,1) both; }
+.motion-medium.opening-detail .active-card .album-info { animation:card-info-release-medium .28s ease-out both; }
+.motion-medium.opening-detail .three-glow { opacity:.3; transform:scale(1.03); transition:opacity .28s ease,transform .38s ease; }
+.motion-low.opening-detail .album-card:not(.active-card) { opacity:0 !important; transform:translate3d(calc(-50% + var(--v) * 58%), 16px, 0) scale(.92); transition:transform .2s ease-out,opacity .16s ease; }
+.motion-low.opening-detail .album-card.active-card { animation:card-open-lift-low .22s ease-out both; }
+.motion-low.opening-detail .active-card .poster-image { animation:poster-open-lift-low .22s ease-out both; }
 .motion-low.opening-detail .active-card .album-info { animation:card-info-release-low .18s ease-out both; }
-.motion-low.opening-detail .three-glow { opacity:.07; transform:scale(1.015); transition:opacity .18s ease,transform .2s ease; }
-.poster-image { position: absolute; inset: 0; overflow: hidden; background-color: #111318; background-size: cover; background-position: center; background-repeat: no-repeat; }
+.motion-low.opening-detail .three-glow { opacity:.18; transition:opacity .18s ease; }
+.poster-image { position: absolute; inset: 0; overflow: hidden; background-color: #1f1b38; background-image: radial-gradient(circle at 68% 24%, rgba(255, 212, 77, .34) 0%, rgba(255, 122, 110, .14) 24%, transparent 52%), radial-gradient(circle at 22% 72%, rgba(107, 232, 168, .22) 0%, transparent 48%), linear-gradient(160deg, #27224a 0%, #1c1836 52%, #141126 100%); background-size: cover; background-position: center; background-repeat: no-repeat; }
 .poster-image::after { content: ''; position: absolute; z-index: 1; inset: 40% 0 0; background: linear-gradient(180deg, transparent 0%, rgba(7, 9, 12, .04) 28%, rgba(7, 9, 12, .42) 72%, rgba(7, 9, 12, .68) 100%); }
 .album-card--pop .poster-image { background-image: radial-gradient(circle at 60% 20%, #ffcc74 0 7%, transparent 8%), linear-gradient(155deg, #4bb5cd, #1c4e80 50%, #061425); }
 .album-card--crayon .poster-image { background-image: radial-gradient(circle at 25% 20%, #ffde68 0 11%, transparent 12%), linear-gradient(155deg, #61c1de, #eca55c 51%, #b33730); }
@@ -472,53 +434,55 @@ onBeforeUnmount(() => {
 .album-info { position: absolute; z-index: 2; right: 0; bottom: 0; left: 0; padding: 72px 14px 14px; background: transparent; text-shadow: 0 2px 10px rgba(0,0,0,.72); }
 .album-info p { margin: 0; color: rgba(255,255,255,.82); font-size: 10px; font-weight: 600; }
 .album-info h2 { max-width: 94%; margin: 4px 0 0; font-size: 19px; line-height: 1.16; letter-spacing: -.055em; }
-.pull-detail-hint { position: absolute; z-index: 4; top: 10px; left: 50%; display: flex; align-items: center; gap: 4px; padding: 5px 9px; color: rgba(255,255,255,.72); border: 1px solid rgba(255,255,255,.15); border-radius: 999px; background: rgba(9,11,14,.12); backdrop-filter: blur(9px); font-size: 9px; font-weight: 650; transform: translateX(-50%) translateY(calc(var(--open-progress, 0) * -12px)); opacity: calc(.62 - var(--open-progress, 0) * .62); transition: opacity .2s ease, transform .2s ease; pointer-events: none; }
-.pull-detail-hint svg { animation: pull-hint 1.5s ease-in-out infinite; }
+.pull-detail-hint { position: absolute; z-index: 4; top: 10px; left: 50%; display: flex; align-items: center; gap: 4px; padding: 4px 10px; color: #1b152d; border: 2px solid #231c38; border-radius: 8px; background: #ffd44d; box-shadow: 2px 2px 0 #231c38; font-size: 9px; font-weight: 850; transform: translate3d(-50%, calc(var(--open-progress, 0) * -12px), 0); opacity: calc(.92 - var(--open-progress, 0) * .92); transition: opacity .18s ease, transform .18s ease; pointer-events: none; }
+.pull-detail-hint svg { animation: pull-hint 1.4s ease-in-out infinite; }
+.deck.inactive .pull-detail-hint svg,
+.deck.dragging .pull-detail-hint svg { animation-play-state: paused; }
 .album-bottom { margin-top: 6px; font-size: 10px; font-weight: 700; }
 .watched-card-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:9px; }
 .card-stars { display:flex; align-items:center; gap:3px; color:rgba(255,255,255,.3); }
 .card-stars svg { stroke-width:1.8; }
 .card-stars svg.filled { color:#ffd451; }
 .watched-card-footer time { color:rgba(255,255,255,.66); font-size:9px; font-weight:700; }
-.watch-slider { --swipe-x: 0px; position: relative; height: 42px; margin-top: 8px; overflow: hidden; color: rgba(255,255,255,.68); border: 1px solid rgba(255,255,255,.17); border-radius: 999px; background: linear-gradient(145deg,rgba(255,255,255,.09),rgba(13,16,19,.48)); box-shadow: inset 0 1px 0 rgba(255,255,255,.1),0 9px 20px rgba(0,0,0,.2); backdrop-filter:blur(16px) saturate(1.25); touch-action: none; cursor: ew-resize; }
-.watch-slider::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: calc(var(--swipe-x) + 42px); background: linear-gradient(90deg,rgba(91,190,136,.28),rgba(91,190,136,.08)); transition: width .38s cubic-bezier(.16,1,.3,1); }
-.watch-slider.swiping::before { transition: width 70ms linear; }
-.watch-slider > span { position: absolute; inset: 0; display: grid; place-items: center; padding-left: 36px; font-size: 9px; font-weight: 720; letter-spacing:.04em; transition: color .25s ease; }
-.watch-slider__handle { position: absolute; top: 3px; left: 3px; display: grid; place-items: center; width: 34px; height: 34px; color: #162019; border-radius: 50%; background: linear-gradient(145deg,#fff,#dfe9e3); box-shadow: 0 5px 13px rgba(0,0,0,.28),inset 0 1px 0 #fff; font-style: normal; transform: translateX(var(--swipe-x)); transition: transform .46s cubic-bezier(.16,1,.3,1), background .3s ease; }
-.watch-slider.swiping .watch-slider__handle { transition: transform 70ms linear, background .3s ease; }
-.watch-slider.settled { color: #fff; border-color: rgba(131,221,176,.4); background: rgba(25,76,53,.88); box-shadow: 0 0 0 1px rgba(131,221,176,.12), 0 0 22px rgba(104,212,156,.26); }
-.watch-slider.settled::before { width: 100%; background: rgba(104,212,156,.22); }
-.watch-slider.settled .watch-slider__handle { color: #0f3a28; background: #83ddb0; animation: success-handle .78s cubic-bezier(.16,1,.3,1) both; }
+.watch-slider { --swipe-x: 0px; --swipe-scale: 0; position: relative; height: 42px; margin-top: 8px; overflow: hidden; color: #fffaf0; border: 2px solid #f0e3c3; border-radius: 10px; background: rgba(24, 21, 38, .88); box-shadow: 3px 3px 0 #0a0814; touch-action: none; cursor: ew-resize; }
+.watch-slider::before { content: ''; position: absolute; inset: 0; background: rgba(114, 242, 181, .34); transform-origin: left center; transform: scaleX(var(--swipe-scale, 0)); transition: transform .3s cubic-bezier(.22, 1.2, .36, 1); }
+.watch-slider.swiping::before { transition: none; }
+.watch-slider > span { position: absolute; inset: 0; display: grid; place-items: center; padding-left: 36px; font-size: 9px; font-weight: 850; letter-spacing:.04em; transition: color .2s ease; }
+.watch-slider__handle { position: absolute; top: 3px; left: 3px; display: grid; place-items: center; width: 32px; height: 32px; color: #1b152d; border: 2px solid #231c38; border-radius: 7px; background: #ffd44d; box-shadow: inset 0 2px 0 rgba(255,255,255,.55), 2px 2px 0 #141022; font-style: normal; transform: translate3d(var(--swipe-x), 0, 0); transition: transform .34s cubic-bezier(.22, 1.22, .36, 1), background .2s ease; }
+.watch-slider.swiping .watch-slider__handle { transition: none; }
+.watch-slider.settled { color: #fff; border-color: rgba(131,221,176,.4); background: rgba(25,76,53,.92); box-shadow: 0 0 0 1px rgba(131,221,176,.12), 0 0 18px rgba(104,212,156,.24); }
+.watch-slider.settled::before { transform: scaleX(1); background: rgba(104,212,156,.22); }
+.watch-slider.settled .watch-slider__handle { color: #0f3a28; background: #83ddb0; animation: success-handle .72s cubic-bezier(.16,1,.3,1) both; }
 .watch-success-svg { width: 28px; height: 28px; overflow: visible; }
 .watch-success-svg circle, .watch-success-svg path { fill: none; stroke: #123e2b; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.4; }
 .watch-success-svg circle { stroke-dasharray: 76; stroke-dashoffset: 76; animation: success-ring .5s ease-out .08s forwards; }
 .watch-success-svg path { stroke-dasharray: 18; stroke-dashoffset: 18; animation: success-check .36s ease-out .42s forwards; }
-.empty-deck { position: absolute; z-index: 2; inset: 18px; display: grid; place-content: center; justify-items: center; gap: 6px; color: #3e4045; border: 1px dashed rgba(27,28,31,.12); border-radius: 27px; background: rgba(255,255,255,.72); text-align: center; backdrop-filter: blur(14px); }
-.empty-deck svg { box-sizing: content-box; padding: 9px; color: #1f5f42; border-radius: 50%; background: #dff4e8; }
-.empty-deck h3 { margin: 4px 0 0; font-size: 15px; }
-.empty-deck p { margin: 0; color: #95969b; font-size: 10px; }
+.empty-deck { position: absolute; z-index: 2; inset: 18px; display: grid; place-content: center; justify-items: center; gap: 6px; color: var(--px-ink, #1b152d); border: 2px dashed var(--px-border, #231c38); border-radius: 16px; background: var(--px-card, #fffdf6); box-shadow: 4px 4px 0 var(--px-shadow, #231c38); text-align: center; }
+.empty-deck svg { box-sizing: content-box; padding: 9px; color: #12291e; border: 2px solid var(--px-border, #231c38); border-radius: 9px; background: var(--px-mint, #6be8a8); box-shadow: 2px 2px 0 var(--px-shadow, #231c38); }
+.empty-deck h3 { margin: 4px 0 0; font-size: 15px; color: var(--px-ink-strong, #120d21); }
+.empty-deck p { margin: 0; color: var(--px-muted, #5d5370); font-size: 10px; }
 .deck-footer { display: flex; align-items: center; justify-content: center; min-height: 31px; }
 .dots { display: flex; gap: 7px; align-items: center; }
-.dots i { display: block; width: 7px; height: 7px; border-radius: 100px; background: #d7d8db; transition: all .35s ease; }
-.dots i.active { width: 19px; background: #17181b; }
-@keyframes card-rise { from { opacity: 0; transform: translateX(calc(-50% + var(--x))) translateY(18px) rotateZ(var(--tilt)) rotateY(calc(var(--rotate) * -.45)) scale(calc(var(--scale) * .985)); } }
-@keyframes card-open-lift-high { 0% { transform:translateX(calc(-50% + var(--x))) translateY(var(--lift)) rotateZ(var(--tilt)) rotateX(var(--open-tilt,0deg)) scale(var(--scale)); } 58% { transform:translateX(calc(-50% + var(--x))) translateY(-96px) rotateZ(0) rotateX(-.55deg) scale(1.17); } 78% { transform:translateX(calc(-50% + var(--x))) translateY(-72px) rotateZ(0) rotateX(.15deg) scale(1.122); } 100% { transform:translateX(calc(-50% + var(--x))) translateY(-78px) rotateZ(0) rotateX(0) scale(1.14); } }
-@keyframes card-open-lift-medium { 0% { transform:translateX(calc(-50% + var(--x))) translateY(var(--lift)) rotateZ(var(--tilt)) scale(var(--scale)); } 72% { transform:translateX(calc(-50% + var(--x))) translateY(-78px) rotateZ(0) scale(1.135); } 100% { transform:translateX(calc(-50% + var(--x))) translateY(-70px) rotateZ(0) scale(1.12); } }
-@keyframes card-open-lift-low { from { transform:translateX(calc(-50% + var(--x))) translateY(var(--lift)) scale(var(--scale)); } to { transform:translateX(calc(-50% + var(--x))) translateY(-42px) scale(1.055); } }
-@keyframes poster-open-lift-high { 0% { transform:scale(1); filter:saturate(1); } 62% { transform:scale(1.058); filter:saturate(1.1); } 100% { transform:scale(1.045); filter:saturate(1.08); } }
+.dots i { display: block; width: 8px; height: 8px; border: 1.5px solid var(--px-border, #231c38); border-radius: 3px; background: var(--px-card-alt, #f1e8d4); transition: transform 180ms cubic-bezier(.22, 1, .36, 1), background-color 160ms ease; }
+.dots i.active { transform: scaleX(2.2); background: var(--px-butter, #ffd44d); box-shadow: 1px 2px 0 var(--px-shadow, #231c38); }
+@keyframes card-rise { from { opacity: 0; transform: translate3d(calc(-50% + var(--v) * 58%), 18px, 0) rotateZ(calc(var(--v) * -6deg)) rotateY(calc(var(--v) * -2.25deg)) scale(.96); } }
+@keyframes card-open-lift-high { 0% { transform:translate3d(calc(-50% + var(--v) * 58%), calc(var(--open-progress, 0) * -50px), 0) rotateZ(calc(var(--v) * -6deg)) rotateX(calc(var(--open-progress, 0) * -1.6deg)) scale(calc(1 + var(--open-progress, 0) * .075)); } 58% { transform:translate3d(-50%, -92px, 0) rotateZ(0) rotateX(-.55deg) scale(1.15); } 80% { transform:translate3d(-50%, -72px, 0) rotateZ(0) rotateX(.12deg) scale(1.115); } 100% { transform:translate3d(-50%, -76px, 0) rotateZ(0) rotateX(0) scale(1.13); } }
+@keyframes card-open-lift-medium { 0% { transform:translate3d(calc(-50% + var(--v) * 58%), calc(var(--open-progress, 0) * -50px), 0) scale(calc(1 + var(--open-progress, 0) * .075)); } 72% { transform:translate3d(-50%, -74px, 0) scale(1.12); } 100% { transform:translate3d(-50%, -68px, 0) scale(1.11); } }
+@keyframes card-open-lift-low { from { transform:translate3d(calc(-50% + var(--v) * 58%), calc(var(--open-progress, 0) * -50px), 0) scale(calc(1 + var(--open-progress, 0) * .075)); } to { transform:translate3d(-50%, -40px, 0) scale(1.05); } }
+@keyframes poster-open-lift-high { 0% { transform:scale(1); } 62% { transform:scale(1.055); } 100% { transform:scale(1.045); } }
 @keyframes poster-open-lift-medium { from { transform:scale(1); } to { transform:scale(1.035); } }
 @keyframes poster-open-lift-low { from { transform:scale(1); } to { transform:scale(1.015); } }
-@keyframes card-info-release-high { 0% { opacity:1; transform:none; } 65% { opacity:.5; transform:translateY(7px); } 100% { opacity:.2; transform:translateY(16px); } }
-@keyframes card-info-release-medium { from { opacity:1; transform:none; } to { opacity:.3; transform:translateY(11px); } }
-@keyframes card-info-release-low { from { opacity:1; } to { opacity:.45; transform:translateY(5px); } }
-@keyframes success-handle { 0% { transform: translateX(var(--swipe-x)) scale(.84); box-shadow: 0 0 0 0 rgba(131,221,176,.65); } 55% { transform: translateX(var(--swipe-x)) scale(1.16); box-shadow: 0 0 0 9px rgba(131,221,176,0); } 100% { transform: translateX(var(--swipe-x)) scale(1); box-shadow: 0 4px 11px rgba(0,0,0,.18); } }
+@keyframes card-info-release-high { 0% { opacity:1; transform:none; } 65% { opacity:.5; transform:translate3d(0, 7px, 0); } 100% { opacity:.2; transform:translate3d(0, 16px, 0); } }
+@keyframes card-info-release-medium { from { opacity:1; transform:none; } to { opacity:.3; transform:translate3d(0, 11px, 0); } }
+@keyframes card-info-release-low { from { opacity:1; } to { opacity:.45; transform:translate3d(0, 5px, 0); } }
+@keyframes success-handle { 0% { transform: translate3d(var(--swipe-x), 0, 0) scale(.84); } 55% { transform: translate3d(var(--swipe-x), 0, 0) scale(1.14); } 100% { transform: translate3d(var(--swipe-x), 0, 0) scale(1); } }
 @keyframes success-ring { to { stroke-dashoffset: 0; } }
 @keyframes success-check { to { stroke-dashoffset: 0; } }
-@keyframes pull-hint { 0%,100% { transform: translateY(2px); } 50% { transform: translateY(-2px); } }
-.watch-slider.armed { color:#ffe8a7; border-color:rgba(255,210,105,.36); background:rgba(66,51,23,.64); box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 20px rgba(255,195,67,.12); }
+@keyframes pull-hint { 0%,100% { transform: translate3d(0, 2px, 0); } 50% { transform: translate3d(0, -2px, 0); } }
+.watch-slider.armed { color:#ffe8a7; border-color:rgba(255,210,105,.36); background:rgba(66,51,23,.78); box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 16px rgba(255,195,67,.12); }
 .watch-slider.armed::before { background:linear-gradient(90deg,rgba(255,198,73,.3),rgba(255,198,73,.06)); }
 .watch-slider.armed .watch-slider__handle { color:#4b3510; background:linear-gradient(145deg,#ffe9a8,#edbd50); }
-@media (prefers-reduced-motion: reduce) { .album-card, .dots i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .album-card, .dots i, .pull-detail-hint svg { transition: none; animation: none; } }
 @media (max-height: 760px) {
   .album { top: 8px; }
   .deck { height: 334px; }

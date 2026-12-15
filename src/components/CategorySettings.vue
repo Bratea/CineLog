@@ -11,8 +11,8 @@ const activeId = ref(props.categories[0]?.id || '')
 const newParentName = ref('')
 const newTagName = ref('')
 type DragKind = 'parent' | 'child'
-type DragState = { type: DragKind; id: string; pointerId: number; startX: number; startY: number; element: HTMLElement }
-type PendingHold = { startX: number; startY: number; pointerType: string; element: HTMLElement }
+type DragState = { type: DragKind; id: string; pointerId: number; startX: number; startY: number; element: HTMLElement; scrollHost: HTMLElement | null }
+type PendingHold = { startX: number; startY: number; pointerId: number; pointerType: string; element: HTMLElement }
 
 const dragState = ref<DragState | null>(null)
 const selectedChildId = ref('')
@@ -25,7 +25,8 @@ let holdTimer: number | undefined
 let pendingHold: PendingHold | null = null
 let lastReorderAt = 0
 let dragChanged = false
-let childResizeTimer: number | undefined
+let moveFrame = 0
+let pendingMovePoint: { x: number; y: number } | null = null
 
 const activeCategory = computed(() => props.categories.find((category) => category.id === activeId.value))
 const pageCount = computed(() => Math.max(1, Math.ceil((activeCategory.value?.children.length || 0) / pageSize)))
@@ -43,21 +44,8 @@ function commitCategories(categories, message = '分类顺序已自动保存') {
   emit('saved', message)
 }
 
-async function animateChildChange(change: () => void) {
-  const viewport = childViewport.value
-  const oldHeight = viewport?.getBoundingClientRect().height || 0
+function animateChildChange(change: () => void) {
   change()
-  await nextTick()
-  if (!viewport) return
-  const nextList = [...viewport.children].find((element) => !element.classList.contains('category-page-leave-active')) as HTMLElement | undefined
-  const nextHeight = nextList?.getBoundingClientRect().height || 0
-  if (!oldHeight || !nextHeight || Math.abs(oldHeight - nextHeight) < 1) return
-  window.clearTimeout(childResizeTimer)
-  viewport.style.height = `${oldHeight}px`
-  void viewport.offsetHeight
-  viewport.style.height = `${nextHeight}px`
-  const duration = props.motionIntensity === 'high' ? 560 : props.motionIntensity === 'medium' ? 380 : 220
-  childResizeTimer = window.setTimeout(() => { viewport.style.height = '' }, duration)
 }
 
 function setActive(id) {
@@ -150,34 +138,41 @@ function startHold(event: PointerEvent, type: DragKind, id: string) {
   const pointerId = event.pointerId
   const startX = event.clientX
   const startY = event.clientY
-  pendingHold = { startX, startY, pointerType: event.pointerType, element }
+  pendingHold = { startX, startY, pointerId, pointerType: event.pointerType, element }
   element.setPointerCapture?.(pointerId)
   holdTimer = window.setTimeout(() => {
     if (!pendingHold) return
-    dragState.value = { type, id, pointerId, startX, startY, element }
+    const scrollHost = element.closest('.personal-settings') as HTMLElement | null
+    dragState.value = { type, id, pointerId, startX, startY, element, scrollHost }
     dragChanged = false
     document.body.classList.add('category-drag-active')
     if (navigator.vibrate) navigator.vibrate(18)
   }, event.pointerType === 'touch' ? 300 : 350)
 }
 
-function moveHold(event: PointerEvent) {
+function flushMoveHold() {
+  moveFrame = 0
   const drag = dragState.value
-  if (!drag) return
-  event.preventDefault()
-  const scrollHost = drag.element.closest('.personal-settings') as HTMLElement | null
+  const point = pendingMovePoint
+  pendingMovePoint = null
+  if (!drag || !point) return
+
+  const scrollHost = drag.scrollHost
   if (scrollHost) {
     const rect = scrollHost.getBoundingClientRect()
     const edge = Math.min(92, rect.height * .18)
-    if (event.clientY < rect.top + edge) scrollHost.scrollBy({ top: -12, behavior: 'auto' })
-    else if (event.clientY > rect.bottom - edge) scrollHost.scrollBy({ top: 12, behavior: 'auto' })
+    if (point.y < rect.top + edge) scrollHost.scrollBy({ top: -12, behavior: 'auto' })
+    else if (point.y > rect.bottom - edge) scrollHost.scrollBy({ top: 12, behavior: 'auto' })
   }
-  const target = document.elementFromPoint(event.clientX, event.clientY)?.closest?.(`[data-drag-type="${drag.type}"]`) as HTMLElement | null
+
+  const reorderInterval = props.motionIntensity === 'high' ? 190 : props.motionIntensity === 'medium' ? 125 : 70
+  const now = performance.now()
+  if (now - lastReorderAt < reorderInterval) return
+
+  const target = document.elementFromPoint(point.x, point.y)?.closest?.(`[data-drag-type="${drag.type}"]`) as HTMLElement | null
   const targetId = target?.dataset.dragId
   if (!targetId || targetId === drag.id) return
-  const reorderInterval = props.motionIntensity === 'high' ? 190 : props.motionIntensity === 'medium' ? 125 : 70
-  if (performance.now() - lastReorderAt < reorderInterval) return
-  lastReorderAt = performance.now()
+  lastReorderAt = now
 
   const categories = cloneCategories()
   if (drag.type === 'parent') {
@@ -198,12 +193,23 @@ function moveHold(event: PointerEvent) {
   dragChanged = true
 }
 
+function moveHold(event: PointerEvent) {
+  if (!dragState.value) return
+  event.preventDefault()
+  pendingMovePoint = { x: event.clientX, y: event.clientY }
+  if (!moveFrame) moveFrame = window.requestAnimationFrame(flushMoveHold)
+}
+
 function endHold(event?: PointerEvent) {
   clearTimeout(holdTimer)
+  window.cancelAnimationFrame(moveFrame)
+  moveFrame = 0
+  pendingMovePoint = null
   const shouldNotify = Boolean(dragState.value && dragChanged)
   const element = dragState.value?.element || pendingHold?.element
-  if (element && event?.pointerId != null && element.hasPointerCapture?.(event.pointerId)) {
-    element.releasePointerCapture(event.pointerId)
+  const pointerId = event?.pointerId ?? dragState.value?.pointerId ?? pendingHold?.pointerId
+  if (element && pointerId != null && element.hasPointerCapture?.(pointerId)) {
+    element.releasePointerCapture(pointerId)
   }
   pendingHold = null
   dragState.value = null
@@ -218,13 +224,16 @@ function cancelHold(event: PointerEvent) {
     const tolerance = pendingHold.pointerType === 'touch' ? 18 : 8
     if (distance <= tolerance) return
     clearTimeout(holdTimer)
+    if (pendingHold.element.hasPointerCapture?.(pendingHold.pointerId)) {
+      pendingHold.element.releasePointerCapture(pendingHold.pointerId)
+    }
     pendingHold = null
   }
 }
 
 onBeforeUnmount(() => {
   clearTimeout(holdTimer)
-  clearTimeout(childResizeTimer)
+  window.cancelAnimationFrame(moveFrame)
   document.body.classList.remove('category-drag-active')
 })
 </script>
@@ -293,8 +302,8 @@ onBeforeUnmount(() => {
                 <small>{{ child.source === 'data' ? '来自影片数据' : child.source === 'custom' ? '自定义' : '默认' }}</small>
               </div>
               <nav class="category-row-actions" :aria-label="`${child.label}排序操作`">
-                <button type="button" :disabled="activeCategory.children.findIndex((item) => item.id === child.id) === 0" :aria-label="`${child.label}上移`" @pointerdown.stop @click.stop="moveChild(child.id, -1)"><ChevronUp :size="13" /></button>
-                <button type="button" :disabled="activeCategory.children.findIndex((item) => item.id === child.id) === activeCategory.children.length - 1" :aria-label="`${child.label}下移`" @pointerdown.stop @click.stop="moveChild(child.id, 1)"><ChevronDown :size="13" /></button>
+                <button type="button" :disabled="(page - 1) * pageSize + index === 0" :aria-label="`${child.label}上移`" @pointerdown.stop @click.stop="moveChild(child.id, -1)"><ChevronUp :size="13" /></button>
+                <button type="button" :disabled="(page - 1) * pageSize + index === activeCategory.children.length - 1" :aria-label="`${child.label}下移`" @pointerdown.stop @click.stop="moveChild(child.id, 1)"><ChevronDown :size="13" /></button>
                 <button v-if="child.source === 'custom'" type="button" :aria-label="`删除${child.label}`" @pointerdown.stop @click.stop="removeCategory(child.id)"><X :size="13" /></button>
               </nav>
             </div>

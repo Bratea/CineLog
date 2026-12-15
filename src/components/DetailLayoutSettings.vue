@@ -10,9 +10,11 @@ const props = withDefaults(defineProps<{ modules: DetailLayoutModule[]; hiddenMo
 const emit = defineEmits(['update:modules', 'update:hiddenModules', 'reset', 'saved'])
 const dragId = ref('')
 let holdTimer: number | undefined
-let pendingHold: { x: number; y: number; pointerType: string; element: HTMLElement } | null = null
+let pendingHold: { x: number; y: number; pointerId: number; pointerType: string; element: HTMLElement } | null = null
 let lastReorderAt = 0
 let dragChanged = false
+let moveFrame = 0
+let pendingMovePoint: { x: number; y: number } | null = null
 
 function cloneModules() {
   return props.modules.map((item) => ({ ...item }))
@@ -53,7 +55,7 @@ function startHold(event: PointerEvent, id: string) {
   if (event.button != null && event.button !== 0) return
   const element = event.currentTarget as HTMLElement
   clearTimeout(holdTimer)
-  pendingHold = { x: event.clientX, y: event.clientY, pointerType: event.pointerType, element }
+  pendingHold = { x: event.clientX, y: event.clientY, pointerId: event.pointerId, pointerType: event.pointerType, element }
   element.setPointerCapture?.(event.pointerId)
   holdTimer = window.setTimeout(() => {
     if (!pendingHold) return
@@ -69,19 +71,25 @@ function cancelPendingHold(event: PointerEvent) {
     const tolerance = pendingHold.pointerType === 'touch' ? 18 : 8
     if (Math.hypot(event.clientX - pendingHold.x, event.clientY - pendingHold.y) <= tolerance) return
     clearTimeout(holdTimer)
+    if (pendingHold.element.hasPointerCapture?.(pendingHold.pointerId)) {
+      pendingHold.element.releasePointerCapture(pendingHold.pointerId)
+    }
     pendingHold = null
   }
 }
 
-function moveHold(event: PointerEvent) {
-  if (!dragId.value) return
-  event.preventDefault()
-  const target = document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-layout-id]') as HTMLElement | null
+function flushMoveHold() {
+  moveFrame = 0
+  const point = pendingMovePoint
+  pendingMovePoint = null
+  if (!dragId.value || !point) return
+  const reorderInterval = props.motionIntensity === 'high' ? 190 : props.motionIntensity === 'medium' ? 125 : 70
+  const now = performance.now()
+  if (now - lastReorderAt < reorderInterval) return
+  const target = document.elementFromPoint(point.x, point.y)?.closest?.('[data-layout-id]') as HTMLElement | null
   const targetId = target?.dataset.layoutId
   if (!targetId || targetId === dragId.value) return
-  const reorderInterval = props.motionIntensity === 'high' ? 190 : props.motionIntensity === 'medium' ? 125 : 70
-  if (performance.now() - lastReorderAt < reorderInterval) return
-  lastReorderAt = performance.now()
+  lastReorderAt = now
   const modules = cloneModules()
   const from = modules.findIndex((item) => item.id === dragId.value)
   const to = modules.findIndex((item) => item.id === targetId)
@@ -92,12 +100,23 @@ function moveHold(event: PointerEvent) {
   dragChanged = true
 }
 
+function moveHold(event: PointerEvent) {
+  if (!dragId.value) return
+  event.preventDefault()
+  pendingMovePoint = { x: event.clientX, y: event.clientY }
+  if (!moveFrame) moveFrame = window.requestAnimationFrame(flushMoveHold)
+}
+
 function endHold(event?: PointerEvent) {
   clearTimeout(holdTimer)
+  window.cancelAnimationFrame(moveFrame)
+  moveFrame = 0
+  pendingMovePoint = null
   const shouldNotify = Boolean(dragId.value && dragChanged)
   const element = pendingHold?.element
-  if (element && event?.pointerId != null && element.hasPointerCapture?.(event.pointerId)) {
-    element.releasePointerCapture(event.pointerId)
+  const pointerId = event?.pointerId ?? pendingHold?.pointerId
+  if (element && pointerId != null && element.hasPointerCapture?.(pointerId)) {
+    element.releasePointerCapture(pointerId)
   }
   pendingHold = null
   dragId.value = ''
@@ -108,6 +127,7 @@ function endHold(event?: PointerEvent) {
 
 onBeforeUnmount(() => {
   clearTimeout(holdTimer)
+  window.cancelAnimationFrame(moveFrame)
   document.body.classList.remove('category-drag-active')
 })
 </script>

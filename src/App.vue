@@ -3,9 +3,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } 
 import { App as CapacitorApp } from '@capacitor/app'
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import type { HttpResponse } from '@capacitor/core'
-import { ArrowDownUp, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Database, FileText, FolderTree, GripVertical, HardDrive, House, LayoutPanelTop, MoonStar, Pencil, Play, RotateCcw, Search, SlidersHorizontal, Star, Trash2, Upload, X } from 'lucide-vue-next'
+import { ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Database, FolderTree, GripVertical, HardDrive, Heart, House, LayoutPanelTop, MoonStar, Pencil, Play, Plus, RotateCcw, Search, SlidersHorizontal, Snowflake, Star, Upload, X } from 'lucide-vue-next'
 import MovieCarousel from './components/MovieCarousel.vue'
 import MovieList from './components/MovieList.vue'
+import HomeTicketBoard from './components/HomeTicketBoard.vue'
+import HomeQuickDetailModal from './components/HomeQuickDetailModal.vue'
 import MovieDetail from './components/MovieDetail.vue'
 import NoticeStack from './components/NoticeStack.vue'
 import DatePickerDialog from './components/DatePickerDialog.vue'
@@ -13,9 +15,30 @@ import CategorySettings from './components/CategorySettings.vue'
 import DetailLayoutSettings from './components/DetailLayoutSettings.vue'
 import DatabaseSettings from './components/DatabaseSettings.vue'
 import RotatingText from './components/RotatingText.vue'
-import { getLocalValue, setLocalValue } from './services/localDatabase'
-import cinematicAnimeCollage from './assets/cinematic-anime-collage.png'
-import cinelogAppIcon from './assets/branding/cinelog-app-icon.png'
+import WatchedCelebrationModal from './components/WatchedCelebrationModal.vue'
+import ManualRecordPanel from './components/ManualRecordPanel.vue'
+import ImportSheetPanel from './components/ImportSheetPanel.vue'
+import ChristmasDecor from './components/ChristmasDecor.vue'
+import { getLocalValue, setLocalMovieCount, setLocalValue } from './services/localDatabase'
+import {
+  AUTO_SOURCE_ORDER,
+  DEFAULT_TMDB_API_BASE,
+  DEFAULT_TMDB_IMAGE_BASE,
+  MEDIA_SOURCES,
+  fetchBangumiDetails,
+  fetchDoubanDetails,
+  fetchOmdbDetails,
+  normalizeSourceOrder,
+  searchMediaAuto,
+  searchMediaBySource,
+  testMediaSourceConnection,
+  type MediaSourceConfig,
+  type MediaSourceId,
+  type SearchSourceMode,
+  type UnifiedSearchResult,
+} from './services/mediaSources'
+import cinematicAnimeCollage from './assets/cinematic-anime-collage.webp'
+import cinelogAppIcon from './assets/branding/cinelog-app-icon.webp'
 import pixelPlus from './assets/pixel-plus.webp'
 import pixelHome from './assets/pixel-home.webp'
 import pixelMovieList from './assets/pixel-movie-list.webp'
@@ -26,6 +49,7 @@ import type { Movie } from './types'
 const currentPage = ref('home')
 const isNativeApp = Capacitor.isNativePlatform()
 const STARTUP_ANIMATION_ENABLED_KEY = 'cinelog-startup-animation-enabled'
+const CHRISTMAS_MODE_KEY = 'cinelog-christmas-mode'
 const MOTION_INTENSITY_KEY = 'cinelog-motion-intensity'
 const THEME_MODE_KEY = 'cinelog-theme-mode'
 const HOME_VIEW_MODE_KEY = 'cinelog-home-view-mode'
@@ -44,18 +68,26 @@ const motionIntensity = ref<MotionIntensity>(
     : 'high',
 )
 const systemThemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
+const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 const systemDark = ref(systemThemeQuery.matches)
+const prefersReducedMotion = ref(reducedMotionQuery.matches)
 const resolvedTheme = computed(() => themeMode.value === 'system' ? (systemDark.value ? 'dark' : 'light') : themeMode.value)
 const themeModeLabel = computed(() => ({ system: '跟随系统', light: '浅色', dark: '深色' })[themeMode.value])
 const themeSwitching = ref(false)
 const startupAnimationEnabled = ref(localStorage.getItem(STARTUP_ANIMATION_ENABLED_KEY) !== 'false')
+const christmasMode = ref(localStorage.getItem(CHRISTMAS_MODE_KEY) !== 'false')
 const showStartupAnimation = ref(startupAnimationEnabled.value)
 const viewModeSwitching = ref(false)
 const statusSwitching = ref(false)
 let startupAnimationTimer
 let viewModeSwitchTimer
 let statusSwitchTimer
-const buttonFeedbackAnimations = new WeakMap<HTMLButtonElement, Animation>()
+const zhCollator = new Intl.Collator('zh-CN')
+
+function handleReducedMotionChange(event: MediaQueryListEvent) {
+  prefersReducedMotion.value = event.matches
+}
+reducedMotionQuery.addEventListener('change', handleReducedMotionChange)
 
 function completeStartupAnimation() {
   if (!showStartupAnimation.value) return
@@ -66,7 +98,7 @@ function completeStartupAnimation() {
 function scheduleStartupAnimation() {
   window.clearTimeout(startupAnimationTimer)
   if (!showStartupAnimation.value) return
-  const introDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 500 : 3900
+  const introDuration = prefersReducedMotion.value ? 360 : 1880
   startupAnimationTimer = window.setTimeout(completeStartupAnimation, introDuration)
 }
 
@@ -84,15 +116,11 @@ function cycleThemeMode() {
   const modes: ThemeMode[] = ['system', 'light', 'dark']
   const nextMode = modes[(modes.indexOf(themeMode.value) + 1) % modes.length]
   themeSwitching.value = true
-  document.documentElement.classList.add('theme-transitioning')
-  window.setTimeout(() => {
-    themeMode.value = nextMode
-  }, 90)
+  themeMode.value = nextMode
   window.clearTimeout(themeSwitchTimer)
   themeSwitchTimer = window.setTimeout(() => {
     themeSwitching.value = false
-    document.documentElement.classList.remove('theme-transitioning')
-  }, 620)
+  }, 240)
 }
 
 function handleSystemThemeChange(event: MediaQueryListEvent) {
@@ -103,7 +131,10 @@ scheduleStartupAnimation()
 
 const movieRecords = ref([])
 const movieRecordsReady = ref(false)
-let persistMovieRecordsTimer
+let persistMovieRecordsTimer: number | undefined
+let persistMovieRecordsIdle: number | undefined
+let persistCategoriesTimer: number | undefined
+let persistLayoutTimer: number | undefined
 
 function isLegacySampleRecord(movie) {
   return Number.isInteger(movie?.id)
@@ -125,6 +156,7 @@ async function hydrateMovieRecords() {
     if (Array.isArray(saved)) {
       const records = saved.filter((movie) => !isLegacySampleRecord(movie))
       movieRecords.value = records
+      setLocalMovieCount(records.length)
       if (records.length !== saved.length) {
         await setLocalValue(MOVIE_RECORDS_STORAGE_KEY, records)
         localStorage.removeItem('movie-records-v1')
@@ -179,26 +211,75 @@ const avatarRingColor = ref(localStorage.getItem('movie-avatar-ring') || '#cba77
 const activeProfileColor = ref(null)
 const pendingProfileColor = ref('#ffffff')
 const profileColorPresets = ['#ffffff', '#e9f1ff', '#eee5f7', '#dff2e7', '#1d1e21', '#6b3fd4', '#b56576', '#2d6b50']
-const TMDB_API_BASE = 'https://api.themoviedb.org/3'
-const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p'
+const TMDB_API_BASE = DEFAULT_TMDB_API_BASE
+const TMDB_IMAGE_BASE = DEFAULT_TMDB_IMAGE_BASE
 const tmdbToken = ref(localStorage.getItem('movie-tmdb-token') || '')
-const tmdbApiBase = ref(TMDB_API_BASE)
-const tmdbImageBase = ref(TMDB_IMAGE_BASE)
-localStorage.setItem('movie-tmdb-api-base', TMDB_API_BASE)
-localStorage.setItem('movie-tmdb-image-base', TMDB_IMAGE_BASE)
-localStorage.removeItem('movie-tmdb-network-mode')
-localStorage.removeItem('movie-tmdb-custom-api-base')
-localStorage.removeItem('movie-tmdb-custom-image-base')
+const tmdbApiBase = ref(localStorage.getItem('movie-tmdb-api-base') || TMDB_API_BASE)
+const tmdbImageBase = ref(localStorage.getItem('movie-tmdb-image-base') || TMDB_IMAGE_BASE)
+const omdbApiKey = ref(localStorage.getItem('movie-omdb-key') || '')
+const doubanProxyBase = ref(localStorage.getItem('movie-douban-proxy-base') || '')
+const SOURCE_ORDER_STORAGE_KEY = 'cinelog-source-order'
+function loadSourceOrder(): MediaSourceId[] {
+  try {
+    const raw = localStorage.getItem(SOURCE_ORDER_STORAGE_KEY)
+    return raw ? normalizeSourceOrder(JSON.parse(raw)) : [...AUTO_SOURCE_ORDER]
+  } catch {
+    return [...AUTO_SOURCE_ORDER]
+  }
+}
+const sourceOrder = ref<MediaSourceId[]>(loadSourceOrder())
+const orderedMediaSources = computed(() => sourceOrder.value
+  .map((id) => MEDIA_SOURCES.find((item) => item.id === id))
+  .filter((item): item is (typeof MEDIA_SOURCES)[number] => Boolean(item)))
+const isCustomSourceOrder = computed(() => sourceOrder.value.some((id, idx) => id !== AUTO_SOURCE_ORDER[idx]))
+const sourceOrderSummary = computed(() => orderedMediaSources.value.map((item) => item.shortLabel).join(' → '))
+const storedSearchSource = localStorage.getItem('cinelog-search-source') as SearchSourceMode | null
+const defaultSearchSource = ref<SearchSourceMode>(
+  storedSearchSource && ['auto', 'bangumi', 'tmdb', 'omdb', 'douban'].includes(storedSearchSource)
+    ? storedSearchSource
+    : 'auto',
+)
+const activeSearchSource = ref<SearchSourceMode>(defaultSearchSource.value)
+const resolvedSearchSource = ref<MediaSourceId>(sourceOrder.value[0] || 'bangumi')
+const SEARCH_SOURCE_OPTIONS = computed<Array<{ id: SearchSourceMode; shortLabel: string; label: string; badge: string; description: string }>>(() => [
+  { id: 'auto', label: '自动选择', shortLabel: '自动', badge: '依次尝试', description: `按「数据源设置」从上到下自动检索（${sourceOrderSummary.value}）` },
+  ...orderedMediaSources.value,
+])
+const mediaSourceConfig = computed<MediaSourceConfig>(() => ({
+  tmdbToken: tmdbToken.value,
+  tmdbApiBase: tmdbApiBase.value,
+  tmdbImageBase: tmdbImageBase.value,
+  omdbApiKey: omdbApiKey.value,
+  doubanProxyBase: doubanProxyBase.value,
+}))
+const activeSourceMeta = computed(() => SEARCH_SOURCE_OPTIONS.value.find((item) => item.id === activeSearchSource.value) || SEARCH_SOURCE_OPTIONS.value[0])
+const resolvedSourceMeta = computed(() => MEDIA_SOURCES.find((item) => item.id === resolvedSearchSource.value) || MEDIA_SOURCES[0])
+const activeSourceNeedsKey = computed(() => {
+  if (activeSearchSource.value === 'auto') return false
+  if (activeSearchSource.value === 'tmdb') return !tmdbToken.value.trim()
+  if (activeSearchSource.value === 'omdb') return !omdbApiKey.value.trim()
+  return false
+})
+const searchPlaceholder = computed(() => ({
+  auto: `自动顺序搜索（${sourceOrderSummary.value}）`,
+  bangumi: '免 Key 直连搜索动漫/电影，例如：千与千寻',
+  tmdb: '输入电影名称，例如：流浪地球',
+  douban: '输入片名或直接粘贴豆瓣电影链接',
+  omdb: '输入英文片名，例如：Interstellar',
+})[activeSearchSource.value])
 const tmdbTestState = ref('idle')
 const tmdbTestMessage = ref('')
+const sourceTestTarget = ref<MediaSourceId>('bangumi')
 const expandedLibraryId = ref(null)
 const recordExpanded = ref(false)
 const recordContentReady = ref(false)
-const recordMode = ref<'search' | 'import'>('search')
-const importFileInput = ref<HTMLInputElement | null>(null)
-const importDraftWatched = ref([])
-const importDraftUnwatched = ref([])
-const importCardsReversed = ref(false)
+const recordMode = ref<'search' | 'manual' | 'import'>('search')
+const addModeMenuOpen = ref(false)
+const sourcePickerOpen = ref(false)
+const recordModeLabel = computed(() => ({ search: '多源搜索', manual: '手动录入', import: '导入片单' })[recordMode.value])
+const watchedCelebrationMovie = ref<Movie | null>(null)
+const watchedCelebrationKey = ref(0)
+const quickViewMovie = ref<Movie | null>(null)
 const tmdbQuery = ref('')
 const tmdbResults = ref([])
 const tmdbSearchState = ref('idle')
@@ -392,6 +473,7 @@ function loadDetailLayout() {
 const initialDetailLayout = loadDetailLayout()
 const detailLayout = ref(initialDetailLayout.visible)
 const hiddenDetailLayout = ref(initialDetailLayout.hidden)
+const detailLayoutIds = computed(() => detailLayout.value.map((item) => item.id))
 
 const movieTestGenres = ['剧情', '喜剧', '动作', '爱情', '悬疑', '科幻']
 const tmdbMovieGenreLabels = {
@@ -473,8 +555,37 @@ function syncMovieCategoriesFromRecords(records = movieRecords.value) {
 let watchConfirmTimer
 let settingsAutoInputTimer
 
-const watchedCount = computed(() => movieRecords.value.filter((movie) => movie.watched).length)
-const favouriteCount = computed(() => movieRecords.value.filter((movie) => movie.favourite).length)
+const movieStats = computed(() => {
+  let watched = 0
+  let favourite = 0
+  const yearSet = new Set<string>()
+  for (const movie of movieRecords.value) {
+    if (movie.watched) {
+      watched += 1
+      const y = watchedDateKey(movie).slice(0, 4)
+      if (y) yearSet.add(y)
+    }
+    if (movie.favourite) favourite += 1
+  }
+  return {
+    watched,
+    unwatched: movieRecords.value.length - watched,
+    favourite,
+    watchedYears: [...yearSet].sort().reverse(),
+  }
+})
+const watchedCount = computed(() => movieStats.value.watched)
+const favouriteCount = computed(() => movieStats.value.favourite)
+const unwatchedCount = computed(() => movieStats.value.unwatched)
+const watchedYears = computed(() => movieStats.value.watchedYears)
+const existingImportTitleKeys = computed(() => {
+  const keys = new Set<string>()
+  for (const movie of movieRecords.value) {
+    const title = String(movie?.title || '').toLocaleLowerCase('zh-CN').replace(/[\s·:：!！?？,，.。'"“”‘’《》()（）\-—_]/g, '')
+    if (title) keys.add(title)
+  }
+  return keys
+})
 const displayedTmdbResults = computed(() => tmdbResults.value.slice(0, tmdbVisibleCount.value))
 const addWatchedDateLabel = computed(() => addWatchedDate.value ? addWatchedDate.value.replaceAll('-', ' / ') : '选择日期')
 const avatarUrlInput = computed({
@@ -489,7 +600,6 @@ const profileTextColor = computed(() => {
   const blue = value & 255
   return red * .299 + green * .587 + blue * .114 < 150 ? '#ffffff' : '#202126'
 })
-const unwatchedCount = computed(() => movieRecords.value.length - watchedCount.value)
 
 function localDateKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -505,30 +615,62 @@ function watchedDateKey(movie) {
   return /^\d{4}-\d{2}-\d{2}$/.test(recordDate) ? recordDate : ''
 }
 
-function watchedDateMatchesPeriod(movie) {
+function watchedDateMatchesPeriod(movie, todayKey: string) {
   const dateKey = watchedDateKey(movie)
   if (!dateKey) return false
   if (statPeriod.value === 'year') return dateKey.slice(0, 4) === selectedYear.value
-
-  const today = new Date()
-  if (statPeriod.value === 'month') return dateKey.slice(0, 7) === localDateKey(today).slice(0, 7)
-  return dateKey === localDateKey(today)
+  if (statPeriod.value === 'month') return dateKey.slice(0, 7) === todayKey.slice(0, 7)
+  return dateKey === todayKey
 }
 
-const watchedYears = computed(() => [...new Set(movieRecords.value
-  .filter((movie) => movie.watched)
-  .map((movie) => watchedDateKey(movie).slice(0, 4))
-  .filter(Boolean))].sort().reverse())
-const filteredMovies = computed(() => movieRecords.value.filter((movie) => {
-  if (activeWatchStat.value === 'unwatched') return !movie.watched
-  if (!movie.watched) return false
-  return watchedDateMatchesPeriod(movie)
-}))
+const filteredMovies = computed(() => {
+  const todayKey = localDateKey()
+  return movieRecords.value.filter((movie) => {
+    if (activeWatchStat.value === 'unwatched') return !movie.watched
+    if (!movie.watched) return false
+    return watchedDateMatchesPeriod(movie, todayKey)
+  })
+})
 const periodLabel = computed(() => ({ year: `${selectedYear.value} 年`, month: '本月', week: '本周', day: '今天' })[statPeriod.value])
 const watchedSubtitle = computed(() => `按${({ year: '年', month: '月', day: '日' })[statPeriod.value]}整理 · 共 ${filteredMovies.value.length} 部`)
 const displayedMovies = computed(() => filteredMovies.value.slice(0, homeDisplayLimit.value))
+const homePeriodWatchedCount = computed(() => {
+  const todayKey = localDateKey()
+  let count = 0
+  for (const movie of movieRecords.value) {
+    if (movie.watched && watchedDateMatchesPeriod(movie, todayKey)) count += 1
+  }
+  return count
+})
+const homeAverageRating = computed(() => {
+  const scores: number[] = []
+  for (const movie of movieRecords.value) {
+    const raw = movie.personalRating ?? movie.rating ?? movie.tmdbRating
+    const num = Number(raw)
+    if (raw != null && raw !== '' && Number.isFinite(num) && num > 0) scores.push(num)
+  }
+  if (!scores.length) return '--'
+  const avg = scores.reduce((sum, val) => sum + val, 0) / scores.length
+  return `${avg.toFixed(1)}★`
+})
+const recentWatchedMovies = computed(() => movieRecords.value.filter((movie) => movie.watched).slice(0, 8))
+const recentUnwatchedMovies = computed(() => movieRecords.value.filter((movie) => !movie.watched).slice(0, 8))
+const homeTopGenres = computed(() => {
+  const ignore = new Set(['电影', '片单导入', '中文清单导入', '手动录入', 'TMDB', 'Bangumi', 'OMDb', '豆瓣'])
+  const counts = new Map<string, number>()
+  for (const movie of movieRecords.value) {
+    const parts = String(movie.meta || '').split('·').map((part) => part.trim()).filter((part) => part && !ignore.has(part))
+    for (const part of parts) {
+      counts.set(part, (counts.get(part) || 0) + 1)
+    }
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([label, count]) => ({ label, count }))
+})
 const surfaceTransitionName = computed(() => transitionDirection.value === 'forward' ? 'surface-forward' : 'surface-back')
-const surfaceTransitionDuration = computed(() => ({ high: 700, medium: 520, low: 260 })[motionIntensity.value])
+const surfaceTransitionDuration = computed(() => ({ high: 260, medium: 210, low: 130 })[motionIntensity.value])
 const settingsTransitionName = computed(() => settingsDirection.value === 'forward' ? 'settings-forward' : 'settings-back')
 const surfacePage = computed(() => {
   if (currentPage.value === 'detail') return detailOrigin.value
@@ -574,10 +716,13 @@ const libraryMovies = computed(() => {
   })
   return filtered.sort((a, b) => {
     if (libraryWatchFilter.value === 'all' && libraryUnwatchedFirst.value && a.watched !== b.watched) return Number(a.watched) - Number(b.watched)
-    if (librarySortBy.value === 'name') return a.title.localeCompare(b.title, 'zh-CN')
+    if (librarySortBy.value === 'name') return zhCollator.compare(a.title, b.title)
     if (librarySortBy.value === 'rating') return (b.rating ?? -1) - (a.rating ?? -1)
     if (librarySortBy.value === 'personal') return (b.personalRating ?? -1) - (a.personalRating ?? -1)
-    return String(b.releaseDate || b.release_date || b.year || '').localeCompare(String(a.releaseDate || a.release_date || a.year || '')) || b.id - a.id
+    const dateA = String(a.releaseDate || a.release_date || a.year || '')
+    const dateB = String(b.releaseDate || b.release_date || b.year || '')
+    if (dateA !== dateB) return dateB > dateA ? 1 : -1
+    return Number(b.id) - Number(a.id)
   })
 })
 
@@ -590,6 +735,17 @@ watch(avatarUrl, (value) => localStorage.setItem('movie-avatar-url', value.trim(
 watch(profileBackgroundColor, (value) => localStorage.setItem('movie-profile-background', value))
 watch(avatarRingColor, (value) => localStorage.setItem('movie-avatar-ring', value))
 watch(tmdbToken, (value) => localStorage.setItem('movie-tmdb-token', value.trim()))
+watch(tmdbApiBase, (value) => localStorage.setItem('movie-tmdb-api-base', value.trim() || TMDB_API_BASE))
+watch(tmdbImageBase, (value) => localStorage.setItem('movie-tmdb-image-base', value.trim() || TMDB_IMAGE_BASE))
+watch(omdbApiKey, (value) => localStorage.setItem('movie-omdb-key', value.trim()))
+watch(doubanProxyBase, (value) => localStorage.setItem('movie-douban-proxy-base', value.trim()))
+watch(defaultSearchSource, (value) => {
+  localStorage.setItem('cinelog-search-source', value)
+  activeSearchSource.value = value
+})
+watch(sourceOrder, (value) => {
+  localStorage.setItem(SOURCE_ORDER_STORAGE_KEY, JSON.stringify(normalizeSourceOrder(value)))
+}, { deep: true })
 watch(libraryTagLimit, (value) => localStorage.setItem('movie-library-tag-limit', String(value)))
 watch(libraryControlsSide, (value) => localStorage.setItem('movie-library-controls-side', value))
 watch(librarySortBy, (value) => localStorage.setItem('movie-library-sort', value))
@@ -601,6 +757,10 @@ watch(selectedLibraryDay, (value) => localStorage.setItem('movie-library-day', S
 watch(startupAnimationEnabled, (value) => {
   localStorage.setItem(STARTUP_ANIMATION_ENABLED_KEY, String(value))
 })
+watch(christmasMode, (value) => {
+  localStorage.setItem(CHRISTMAS_MODE_KEY, String(value))
+  document.documentElement.classList.toggle('is-christmas', value)
+}, { immediate: true })
 watch(motionIntensity, (value) => localStorage.setItem(MOTION_INTENSITY_KEY, value))
 watch(themeMode, (value) => localStorage.setItem(THEME_MODE_KEY, value))
 watch(resolvedTheme, (value) => {
@@ -611,22 +771,45 @@ systemThemeQuery.addEventListener('change', handleSystemThemeChange)
 watch(movieRecords, (value) => {
   if (!movieRecordsReady.value) return
   syncMovieCategoriesFromRecords(value)
+  setLocalMovieCount(value.length)
   window.clearTimeout(persistMovieRecordsTimer)
-  persistMovieRecordsTimer = window.setTimeout(() => {
-    const snapshot = JSON.parse(JSON.stringify(movieRecords.value))
-    setLocalValue(MOVIE_RECORDS_STORAGE_KEY, snapshot).catch((error) => {
+  if (persistMovieRecordsIdle && 'cancelIdleCallback' in window) {
+    ;(window as any).cancelIdleCallback(persistMovieRecordsIdle)
+    persistMovieRecordsIdle = undefined
+  }
+  const flushPersist = () => {
+    persistMovieRecordsIdle = undefined
+    const serialized = JSON.stringify(movieRecords.value)
+    setLocalValue(MOVIE_RECORDS_STORAGE_KEY, movieRecords.value, serialized).catch((error) => {
       console.error('电影记录保存到本地数据库失败：', error)
     })
-  }, 260)
+  }
+  persistMovieRecordsTimer = window.setTimeout(() => {
+    if ('requestIdleCallback' in window) {
+      persistMovieRecordsIdle = (window as any).requestIdleCallback(flushPersist, { timeout: 1200 })
+    } else {
+      flushPersist()
+    }
+  }, 420)
 }, { deep: true })
 watch(watchedYears, (years) => {
   if (years.length && !years.includes(selectedYear.value)) selectedYear.value = years[0]
 }, { immediate: true })
-watch(categorySettings, (value) => localStorage.setItem('movie-category-settings', JSON.stringify(value)), { deep: true })
-watch([detailLayout, hiddenDetailLayout], ([visible, hidden]) => localStorage.setItem('movie-detail-layout', JSON.stringify({
-  visible: visible.map((item) => item.id),
-  hidden: hidden.map((item) => item.id),
-})), { deep: true })
+watch(categorySettings, (value) => {
+  window.clearTimeout(persistCategoriesTimer)
+  persistCategoriesTimer = window.setTimeout(() => {
+    localStorage.setItem('movie-category-settings', JSON.stringify(value))
+  }, 240)
+}, { deep: true })
+watch([detailLayout, hiddenDetailLayout], ([visible, hidden]) => {
+  window.clearTimeout(persistLayoutTimer)
+  persistLayoutTimer = window.setTimeout(() => {
+    localStorage.setItem('movie-detail-layout', JSON.stringify({
+      visible: visible.map((item) => item.id),
+      hidden: hidden.map((item) => item.id),
+    }))
+  }, 240)
+}, { deep: true })
 watch(libraryMediaTypes, (types) => {
   if (!types.includes(libraryMediaType.value)) libraryMediaType.value = types[0] || '电影'
 })
@@ -639,7 +822,7 @@ function setWatchStat(value) {
   statusSwitching.value = true
   homeSwapTransition.value = 'card-swap'
   activeWatchStat.value = value
-  const switchDuration = ({ high: 560, medium: 380, low: 180 })[motionIntensity.value]
+  const switchDuration = ({ high: 220, medium: 170, low: 110 })[motionIntensity.value]
   window.clearTimeout(statusSwitchTimer)
   statusSwitchTimer = window.setTimeout(() => {
     statusSwitching.value = false
@@ -656,7 +839,7 @@ function toggleViewMode() {
   viewModeSwitching.value = true
   homeSwapTransition.value = 'drop-swap'
   viewMode.value = viewMode.value === 'cards' ? 'list' : 'cards'
-  const switchDuration = ({ high: 620, medium: 400, low: 190 })[motionIntensity.value]
+  const switchDuration = ({ high: 240, medium: 180, low: 110 })[motionIntensity.value]
   window.clearTimeout(viewModeSwitchTimer)
   viewModeSwitchTimer = window.setTimeout(() => {
     viewModeSwitching.value = false
@@ -747,8 +930,15 @@ onBeforeUnmount(() => {
   window.clearTimeout(viewModeSwitchTimer)
   window.clearTimeout(statusSwitchTimer)
   window.clearTimeout(settingsAutoInputTimer)
+  window.clearTimeout(persistMovieRecordsTimer)
+  window.clearTimeout(persistCategoriesTimer)
+  window.clearTimeout(persistLayoutTimer)
+  if (persistMovieRecordsIdle && 'cancelIdleCallback' in window) {
+    ;(window as any).cancelIdleCallback(persistMovieRecordsIdle)
+  }
   document.documentElement.classList.remove('theme-transitioning')
   systemThemeQuery.removeEventListener('change', handleSystemThemeChange)
+  reducedMotionQuery.removeEventListener('change', handleReducedMotionChange)
   nativeBackListener?.remove()
 })
 
@@ -759,15 +949,38 @@ onMounted(async () => {
   })
 })
 
+function celebrateWatchedMovie(movie: Movie | null | undefined) {
+  if (!movie) return
+  watchedCelebrationKey.value += 1
+  watchedCelebrationMovie.value = movie
+}
+
+function closeWatchedCelebration() {
+  watchedCelebrationMovie.value = null
+}
+
+function rateCelebratedMovie() {
+  const movie = watchedCelebrationMovie.value
+  watchedCelebrationMovie.value = null
+  if (!movie) return
+  if (currentPage.value !== 'detail' || selectedMovie.value?.id !== movie.id) {
+    openDetail(movie)
+  }
+  nextTick(() => {
+    window.setTimeout(() => {
+      movieDetail.value?.openRecordEditor?.()
+    }, 120)
+  })
+}
+
 function markWatched(payload) {
   const id = typeof payload === 'object' ? payload.id : payload
   const movie = movieRecords.value.find((item) => item.id === id)
+  const wasWatched = Boolean(movie?.watched)
   if (movie) {
     movie.watched = true
     if (!movie.watchedDate) movie.watchedDate = localDateKey()
-  }
-  if (typeof payload === 'object' && payload.source === 'carousel-swipe') {
-    pushNotice(homeNotices, { title: '已完成观看', message: `《${payload.title || movie?.title || '这部电影'}》已移入已观看`, tone: 'success' }, NOTICE_DURATION)
+    if (!wasWatched) celebrateWatchedMovie(movie)
   }
 }
 
@@ -894,6 +1107,14 @@ function navigateBackOneLevel() {
     completeStartupAnimation()
     return true
   }
+  if (watchedCelebrationMovie.value) {
+    watchedCelebrationMovie.value = null
+    return true
+  }
+  if (quickViewMovie.value) {
+    quickViewMovie.value = null
+    return true
+  }
   if (addDatePickerOpen.value) {
     addDatePickerOpen.value = false
     return true
@@ -951,144 +1172,13 @@ function backFromSettings() {
   currentPage.value = 'home'
 }
 
-function animateButtonFeedback(event: MouseEvent) {
-  const target = (event.target as HTMLElement | null)?.closest?.('button') as HTMLButtonElement | null
-  if (!target || target.disabled) return
-  const intensity: MotionIntensity = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'low' : motionIntensity.value
-  const frames = {
-    high: [{ scale: '1' }, { scale: '.88', offset: .32 }, { scale: '1.065', offset: .7 }, { scale: '1' }],
-    medium: [{ scale: '1' }, { scale: '.94', offset: .4 }, { scale: '1.025', offset: .76 }, { scale: '1' }],
-    low: [{ scale: '1' }, { scale: '.975', offset: .5 }, { scale: '1' }],
-  }[intensity]
-  const duration = ({ high: 460, medium: 320, low: 180 })[intensity]
-  buttonFeedbackAnimations.get(target)?.cancel()
-  const animation = target.animate(frames, { duration, easing: 'cubic-bezier(.16,1,.3,1)' })
-  buttonFeedbackAnimations.set(target, animation)
-  animation.finished.catch(() => {}).finally(() => {
-    if (buttonFeedbackAnimations.get(target) === animation) buttonFeedbackAnimations.delete(target)
-  })
-}
-
 function handlePhoneClick(event: MouseEvent) {
-  animateButtonFeedback(event)
-  animateSettingsChoice(event)
-}
-
-function animateSettingsChoice(event: MouseEvent) {
+  if (currentPage.value !== 'settings' || ['hub', 'profile', 'categories', 'detail-layout'].includes(settingsSection.value)) return
   const target = (event.target as HTMLElement | null)?.closest?.('button') as HTMLButtonElement | null
-  if (!target || target.disabled) return
-  const group = target.closest(
-    '.period-options,.tag-limit-options,.library-side-options,.library-sort-options,.library-priority-options,.category-options,.category-parent-list,.network-options,.motion-intensity-options,.profile-color-palette,.library-chip-scroll,.library-media-menu,.date-option-row>div',
-  ) as HTMLElement | null
-  if (!group || target.classList.contains('selected')) return
-  if (currentPage.value === 'settings' && !['hub', 'profile', 'categories', 'detail-layout'].includes(settingsSection.value)) {
+  if (!target || target.disabled || target.classList.contains('selected')) return
+  if (target.closest('.period-options,.tag-limit-options,.library-side-options,.library-sort-options,.library-priority-options,.category-options,.category-parent-list,.network-options,.motion-intensity-options,.profile-color-palette')) {
     window.setTimeout(() => showSettingsAutoSaved(), 90)
   }
-
-  const previous = group.querySelector<HTMLElement>('button.selected')
-  const activeMotionIntensity: MotionIntensity = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'low' : motionIntensity.value
-  if (activeMotionIntensity === 'high' && (isNativeApp || currentPage.value === 'settings')) {
-    target.classList.remove('choice-high-tap')
-    void target.offsetWidth
-    target.classList.add('choice-high-tap')
-    window.setTimeout(() => target.classList.remove('choice-high-tap'), 380)
-    return
-  }
-  if (activeMotionIntensity === 'low' || (isNativeApp && activeMotionIntensity === 'medium')) {
-    target.classList.remove('choice-low-tap')
-    void target.offsetWidth
-    target.classList.add('choice-low-tap')
-    window.setTimeout(() => target.classList.remove('choice-low-tap'), 180)
-    return
-  }
-
-  const targetRect = target.getBoundingClientRect()
-  const previousRect = previous?.getBoundingClientRect()
-  if (activeMotionIntensity === 'high' && previous && previousRect) {
-    const isLibraryChipRow = group.classList.contains('library-chip-scroll')
-    const flightId = `${Number(group.dataset.choiceFlightId || 0) + 1}`
-    group.dataset.choiceFlightId = flightId
-    group.querySelector('.choice-flight')?.remove()
-    group.querySelectorAll('.choice-flight-peer,.choice-flight-target,.choice-flight-ink').forEach((element) => {
-      element.classList.remove('choice-flight-peer', 'choice-flight-target', 'choice-flight-ink')
-    })
-
-    const groupRect = group.getBoundingClientRect()
-    const flight = document.createElement('i')
-    const previousStyle = window.getComputedStyle(previous)
-    const left = previousRect.left - groupRect.left + group.scrollLeft
-    const top = previousRect.top - groupRect.top + group.scrollTop
-    const deltaX = targetRect.left - previousRect.left
-    const deltaY = targetRect.top - previousRect.top
-    const scaleX = targetRect.width / previousRect.width
-    const scaleY = targetRect.height / previousRect.height
-    const overshootX = deltaX === 0 ? 0 : Math.sign(deltaX) * Math.min(7, Math.abs(deltaX) * .08)
-    const overshootY = deltaY === 0 ? 0 : Math.sign(deltaY) * Math.min(5, Math.abs(deltaY) * .08)
-
-    flight.className = 'choice-flight'
-    Object.assign(flight.style, {
-      left: `${left}px`,
-      top: `${top}px`,
-      width: `${previousRect.width}px`,
-      height: `${previousRect.height}px`,
-      borderRadius: previousStyle.borderRadius,
-      background: previousStyle.background,
-      boxShadow: previousStyle.boxShadow,
-    })
-    const frames = isLibraryChipRow
-      ? [
-          { transform: 'translate3d(0,0,0) scale(1,1)', filter: 'brightness(1)' },
-          { transform: `translate3d(${deltaX}px,${deltaY}px,0) scale(${scaleX},${scaleY})`, filter: 'brightness(1)' },
-        ]
-      : [
-          { transform: 'translate3d(0,0,0) scale(1,1)', filter: 'brightness(1)', offset: 0 },
-          { transform: `translate3d(${deltaX * .62}px,${deltaY * .62}px,0) scale(${1 + (scaleX - 1) * .62},${1 + (scaleY - 1) * .62})`, filter: 'brightness(1.035)', offset: .55 },
-          { transform: `translate3d(${deltaX + overshootX}px,${deltaY + overshootY}px,0) scale(${scaleX * 1.018},${scaleY * 1.018})`, filter: 'brightness(1.02)', offset: .82 },
-          { transform: `translate3d(${deltaX}px,${deltaY}px,0) scale(${scaleX},${scaleY})`, filter: 'brightness(1)', offset: 1 },
-        ]
-
-    // The capture handler runs before Vue updates the selected class. Start the
-    // flight after that update so the target never flashes black ahead of it.
-    queueMicrotask(() => {
-      void nextTick(() => {
-        if (group.dataset.choiceFlightId !== flightId || !target.isConnected || !previous.isConnected) return
-        previous.classList.add('choice-flight-peer')
-        target.classList.add('choice-flight-peer', 'choice-flight-target', 'choice-flight-ink')
-        group.appendChild(flight)
-        const animation = flight.animate(frames, {
-          duration: isLibraryChipRow ? 640 : 540,
-          easing: 'cubic-bezier(.16,1,.3,1)',
-          fill: 'forwards',
-        })
-        animation.finished.catch(() => {}).finally(() => {
-          flight.remove()
-          if (group.dataset.choiceFlightId !== flightId) return
-          delete group.dataset.choiceFlightId
-          previous.classList.remove('choice-flight-peer')
-          target.classList.remove('choice-flight-peer', 'choice-flight-target', 'choice-flight-ink')
-        })
-      })
-    })
-    return
-  }
-
-  const originX = previousRect ? previousRect.left + previousRect.width / 2 - targetRect.left : targetRect.width / 2
-  const originY = previousRect ? previousRect.top + previousRect.height / 2 - targetRect.top : targetRect.height / 2
-
-  target.style.setProperty('--choice-origin-x', `${originX}px`)
-  target.style.setProperty('--choice-origin-y', `${originY}px`)
-  target.classList.remove('choice-infecting')
-  previous?.classList.remove('choice-releasing')
-  group.classList.remove('choice-group-active')
-  void target.offsetWidth
-  group.classList.add('choice-group-active')
-  target.classList.add('choice-infecting')
-  previous?.classList.add('choice-releasing')
-  window.setTimeout(() => {
-    group.classList.remove('choice-group-active')
-    target.classList.remove('choice-infecting')
-    previous?.classList.remove('choice-releasing')
-  }, 560)
 }
 
 function showSettingsAutoSaved(message = '更改已写入当前设备') {
@@ -1131,50 +1221,47 @@ function selectLibraryMediaType(type: string) {
   }, closeDelay)
 }
 
-async function testTmdbConnection() {
-  const token = tmdbToken.value.trim()
-  const base = tmdbApiBase.value.trim().replace(/\/$/, '')
-  const imageBase = tmdbImageBase.value.trim().replace(/\/$/, '')
-  if (!token || !base || !imageBase) {
-    tmdbTestState.value = 'error'
-    tmdbTestMessage.value = '请先填写 API 密钥。'
-    return
-  }
-  try {
-    const apiUrl = new URL(base)
-    const imageUrl = new URL(imageBase)
-    if (apiUrl.protocol !== 'https:' || imageUrl.protocol !== 'https:') {
-      throw new Error('API 与图片地址都必须使用 HTTPS（默认端口就是 443）')
-    }
-  } catch (error) {
-    tmdbTestState.value = 'error'
-    tmdbTestMessage.value = error instanceof Error ? error.message : '服务地址格式不正确。'
-    return
-  }
+async function testTmdbConnection(source: MediaSourceId = 'tmdb') {
+  sourceTestTarget.value = source
   tmdbTestState.value = 'testing'
-  tmdbTestMessage.value = '正在通过代理连接 TMDB…'
-  try {
-    const request = tmdbRequest(`${base}/configuration`)
-    const response = await executeTmdbRequest(request)
-    if (!response.ok) {
-      tmdbTestState.value = 'error'
-      if (response.status === 401) {
-        tmdbTestMessage.value = '已连接到 TMDB，但 API 密钥无效（HTTP 401）。请重新粘贴 v3 API Key 或 v4 Read Access Token；可直接粘贴带 Bearer 前缀的 Token。'
-        return
-      }
-      if (response.status === 403) {
-        tmdbTestMessage.value = '已连接到 TMDB，但当前密钥没有访问权限（HTTP 403）。请检查密钥状态与账户权限。'
-        return
-      }
-      throw new Error(`HTTP ${response.status}`)
-    }
-    tmdbTestState.value = 'success'
-    tmdbTestMessage.value = 'TMDB 连接成功。'
-  } catch (error) {
-    tmdbTestState.value = 'error'
-    const reason = error instanceof Error ? error.message : String(error)
-    tmdbTestMessage.value = `连接失败（${reason}）。请确认代理已开启，并检查 API 密钥后重试。`
-  }
+  tmdbTestMessage.value = `正在测试 ${MEDIA_SOURCES.find((item) => item.id === source)?.label || source} 连接…`
+  const result = await testMediaSourceConnection(source, mediaSourceConfig.value)
+  tmdbTestState.value = result.ok ? 'success' : 'error'
+  tmdbTestMessage.value = result.message
+}
+
+function resetTmdbEndpoints() {
+  tmdbApiBase.value = TMDB_API_BASE
+  tmdbImageBase.value = TMDB_IMAGE_BASE
+  showSettingsAutoSaved('已恢复 TMDB 官方服务地址')
+}
+
+function moveSourceOrder(sourceId: MediaSourceId, delta: -1 | 1) {
+  const list = [...sourceOrder.value]
+  const index = list.indexOf(sourceId)
+  const target = index + delta
+  if (index < 0 || target < 0 || target >= list.length) return
+  const [moved] = list.splice(index, 1)
+  list.splice(target, 0, moved)
+  sourceOrder.value = list
+  showSettingsAutoSaved(`检索顺序已更新：${list.map((id) => MEDIA_SOURCES.find((item) => item.id === id)?.shortLabel || id).join(' → ')}`)
+}
+
+function resetSourceOrder() {
+  sourceOrder.value = [...AUTO_SOURCE_ORDER]
+  showSettingsAutoSaved('已恢复系统默认检索顺序')
+}
+
+function selectSearchSource(source: SearchSourceMode) {
+  sourcePickerOpen.value = false
+  if (activeSearchSource.value === source) return
+  activeSearchSource.value = source
+  tmdbResults.value = []
+  tmdbSearchState.value = 'idle'
+  tmdbSearchMessage.value = ''
+  tmdbSearchLastQuery.value = ''
+  selectedTmdbResult.value = null
+  if (tmdbQuery.value.trim()) searchTmdb()
 }
 
 function tmdbRequest(url, params = {}) {
@@ -1286,18 +1373,30 @@ function showLibrary() {
   currentPage.value = 'library'
 }
 
+function openLibraryWithFilter(payload: { filter?: 'all' | 'watched' | 'unwatched' | 'favourite'; genre?: string } = {}) {
+  libraryWatchFilter.value = payload.filter || 'all'
+  libraryGenre.value = payload.genre || 'all'
+  expandedLibraryId.value = null
+  showLibrary()
+}
+
 function dismissLibraryPopovers(event) {
   if (libraryDateExpanded.value && !event.target.closest('.date-dock')) libraryDateExpanded.value = false
   if (libraryMediaMenuOpen.value && !event.target.closest('.library-media-switch')) libraryMediaMenuOpen.value = false
 }
 
-function libraryPosterStyle(movie) {
-  const path = movie.backdropUrl || movie.posterUrl || movie.backdrop_path || movie.poster_path
+function libraryPosterSrc(movie) {
+  const path = movie.posterUrl || movie.poster_path || movie.backdropUrl || movie.backdrop_path
   if (path) {
-    const src = path.startsWith('http') ? path : `${tmdbImageBase.value.trim().replace(/\/$/, '')}/w500${path}`
-    return { backgroundImage: `url(${src})` }
+    return path.startsWith('http') ? path : `${tmdbImageBase.value.trim().replace(/\/$/, '')}/w185${path}`
   }
-  return movie.poster === 'demon' ? { backgroundImage: `url(${cinematicAnimeCollage})` } : undefined
+  return movie.poster === 'demon' ? cinematicAnimeCollage : ''
+}
+
+function libraryMovieScore(movie) {
+  const val = movie.personalRating ?? movie.rating ?? movie.tmdbRating
+  if (val == null || val === '' || Number(val) <= 0) return null
+  return Number(val).toFixed(1).replace(/\.0$/, '')
 }
 
 function posterFlightStyle(movie) {
@@ -1305,7 +1404,7 @@ function posterFlightStyle(movie) {
   if (path) {
     if (path.startsWith('http')) return { backgroundImage: `url(${path})` }
     const base = tmdbImageBase.value.trim().replace(/\/$/, '')
-    return { backgroundImage: `url(${base}/original${path}), url(${base}/w500${path})` }
+    return { backgroundImage: `url(${base}/w500${path})` }
   }
   return movie.poster === 'demon' ? { backgroundImage: `url(${cinematicAnimeCollage})` } : undefined
 }
@@ -1319,30 +1418,37 @@ function markLibraryWatched(movie) {
   if (armedWatched.value !== movie.id) {
     armedWatched.value = movie.id
     window.clearTimeout(watchConfirmTimer)
-    pushNotice(libraryNotices, { title: '再点一次确认', message: `将《${movie.title}》设为已观看`, tone: 'warning' }, NOTICE_DURATION)
     watchConfirmTimer = window.setTimeout(() => {
       armedWatched.value = null
-    }, NOTICE_DURATION)
+    }, 2600)
     return
   }
+  window.clearTimeout(watchConfirmTimer)
   armedWatched.value = null
   markingWatched.value = [...markingWatched.value, movie.id]
   window.setTimeout(() => {
+    const wasWatched = Boolean(movie.watched)
     movie.watched = true
     if (!movie.watchedDate) movie.watchedDate = localDateKey()
     markingWatched.value = markingWatched.value.filter((id) => id !== movie.id)
-  }, 920)
+    if (!wasWatched) celebrateWatchedMovie(movie)
+  }, 340)
 }
 
 function toggleLibraryWatchStatus(movie) {
+  const wasWatched = Boolean(movie.watched)
   movie.watched = !movie.watched
   if (movie.watched && !movie.watchedDate) movie.watchedDate = localDateKey()
   armedWatched.value = null
-  pushNotice(libraryNotices, {
-    title: movie.watched ? '已设为已观看' : '已设为未观看',
-    message: `《${movie.title}》的观看状态已更新`,
-    tone: 'success',
-  }, NOTICE_DURATION)
+  if (!wasWatched && movie.watched) {
+    celebrateWatchedMovie(movie)
+  } else {
+    pushNotice(libraryNotices, {
+      title: '已设为未观看',
+      message: `《${movie.title}》的观看状态已更新`,
+      tone: 'success',
+    }, NOTICE_DURATION)
+  }
 }
 
 function toggleLibraryMovie(id) {
@@ -1362,6 +1468,8 @@ async function toggleLibrarySearch() {
 function closeRecordSheet() {
   if (recordClosing.value) return
   recordClosing.value = true
+  addModeMenuOpen.value = false
+  sourcePickerOpen.value = false
   window.setTimeout(() => {
     addOpen.value = false
     recordExpanded.value = false
@@ -1370,210 +1478,90 @@ function closeRecordSheet() {
     recordNotices.value = []
     recordMode.value = 'search'
     recordClosing.value = false
-  }, recordExpanded.value ? 560 : 320)
+  }, 200)
 }
 
 function openTmdbSettingsFromRecord() {
   closeRecordSheet()
-  window.setTimeout(() => openSettings('tmdb'), 570)
+  window.setTimeout(() => openSettings('tmdb'), 220)
+}
+
+function openAddSheet(mode: 'search' | 'manual' | 'import' = 'search') {
+  recordMode.value = mode
+  activeSearchSource.value = defaultSearchSource.value
+  addModeMenuOpen.value = false
+  sourcePickerOpen.value = false
+  recordExpanded.value = true
+  recordContentReady.value = true
+  addOpen.value = true
 }
 
 function startRecord() {
   recordMode.value = 'search'
+  activeSearchSource.value = defaultSearchSource.value
+  addModeMenuOpen.value = false
+  sourcePickerOpen.value = false
   recordExpanded.value = true
-  if (motionIntensity.value !== 'high') {
-    recordContentReady.value = true
-    return
-  }
-  window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-    if (recordExpanded.value && !recordClosing.value) recordContentReady.value = true
-  }))
+  recordContentReady.value = true
+}
+
+function startManualRecord() {
+  recordMode.value = 'manual'
+  addModeMenuOpen.value = false
+  sourcePickerOpen.value = false
+  recordExpanded.value = true
+  recordContentReady.value = true
 }
 
 function startImport() {
   recordMode.value = 'import'
+  addModeMenuOpen.value = false
+  sourcePickerOpen.value = false
   recordExpanded.value = true
-  if (motionIntensity.value !== 'high') {
-    recordContentReady.value = true
-    return
-  }
-  window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-    if (recordExpanded.value && !recordClosing.value) recordContentReady.value = true
-  }))
+  recordContentReady.value = true
 }
 
-function normalizeImportTitle(rawTitle: string) {
-  return rawTitle
-    .replace(/^\s*\[[xX ]\]\s*/, '')
-    .replace(/[⭐★☆]+/g, '')
-    .replace(/[（(]\s*\d+\s*集(?:剧)?\s*[）)]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+function handleManualMovieSave(movie: Movie) {
+  prependMovieRecords([movie])
+  activeWatchStat.value = movie.watched ? 'watched' : 'unwatched'
+  showRecordNotice('添加成功', `《${movie.title}》已保存到本地片库。`)
 }
 
-function hasChineseTitle(value: string) {
-  return /[\u3400-\u9fff]/u.test(value)
-}
-
-function importTitleKey(value: string) {
-  return value.toLocaleLowerCase('zh-CN').replace(/[\s·:：!！?？,，.。'"“”‘’《》()（）\-—_]/g, '')
-}
-
-function addImportDraft(title: string, watched: boolean) {
-  const normalizedTitle = normalizeImportTitle(title)
-  if (!hasChineseTitle(normalizedTitle)) return false
-  const key = importTitleKey(normalizedTitle)
-  const allDrafts = [...importDraftWatched.value, ...importDraftUnwatched.value]
-  if (allDrafts.some((item) => importTitleKey(item.title) === key)) return false
-  const item = {
-    id: `draft-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    title: normalizedTitle,
-  }
-  ;(watched ? importDraftWatched : importDraftUnwatched).value.push(item)
-  return true
-}
-
-function parseImportText(text: string) {
-  let addedCount = 0
-  text.split(/\r?\n/).forEach((line) => {
-    const match = line.match(/^\s*\[([xX ])\]\s*(.+)$/)
-    if (!match) return
-    if (addImportDraft(match[2], match[1].toLowerCase() === 'x')) addedCount += 1
-  })
-  return addedCount
-}
-
-function importWatchedValue(value: unknown) {
-  const normalized = String(value ?? '').trim().toLowerCase()
-  if (['x', '1', 'true', 'yes', '是', '已观看', '看过', '已看'].includes(normalized)) return true
-  if (['0', 'false', 'no', '否', '未观看', '未看', '待看'].includes(normalized)) return false
-  return null
-}
-
-async function parseImportWorkbook(buffer: ArrayBuffer) {
-  const XLSX = await import('xlsx')
-  const workbook = XLSX.read(buffer, { type: 'array' })
-  let addedCount = 0
-  workbook.SheetNames.forEach((sheetName) => {
-    const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '' }) as unknown[][]
-    if (!rows.length) return
-    const header = rows[0].map((cell) => String(cell).trim())
-    const titleColumn = header.findIndex((cell) => /片名|电影|影片|标题|名称/.test(cell))
-    const watchedColumn = header.findIndex((cell) => /观看|状态|是否看过|已看/.test(cell))
-    const hasHeader = titleColumn >= 0
-    rows.slice(hasHeader ? 1 : 0).forEach((row) => {
-      const cells = row.map((cell) => String(cell).trim()).filter(Boolean)
-      if (!cells.length) return
-      const checklistCell = cells.find((cell) => /^\s*\[[xX ]\]\s*/.test(cell))
-      if (checklistCell) {
-        const match = checklistCell.match(/^\s*\[([xX ])\]\s*(.+)$/)
-        if (match && addImportDraft(match[2], match[1].toLowerCase() === 'x')) addedCount += 1
-        return
-      }
-      const title = titleColumn >= 0
-        ? String(row[titleColumn] ?? '')
-        : cells.find((cell) => hasChineseTitle(cell) && importWatchedValue(cell) === null && !/^\d{4}$/.test(cell))
-      if (!title) return
-      const watched = watchedColumn >= 0
-        ? importWatchedValue(row[watchedColumn]) ?? false
-        : importWatchedValue(sheetName) ?? cells.map(importWatchedValue).find((value) => value !== null) ?? false
-      if (addImportDraft(title, watched)) addedCount += 1
-    })
-  })
-  return addedCount
-}
-
-async function handleImportFile(event: Event) {
-  const input = event.currentTarget as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-  try {
-    const extension = file.name.split('.').pop()?.toLowerCase()
-    const addedCount = extension === 'xlsx' || extension === 'xls' || extension === 'csv'
-      ? await parseImportWorkbook(await file.arrayBuffer())
-      : parseImportText(await file.text())
-    showRecordNotice(
-      addedCount ? '文件解析完成' : '没有可导入条目',
-      addedCount ? `已生成 ${addedCount} 条中文片名，请先检查分类。` : 'TXT 需使用 [x]/[ ]；Excel 需包含中文片名，可附观看状态列。',
-      addedCount ? 'success' : 'warning',
+function handleImportConfirm(payload: { records: Movie[]; skipped: number; categoryLabel: string }) {
+  const { records, skipped, categoryLabel } = payload
+  if (records.length) {
+    prependMovieRecords(records)
+    const watchedAdded = records.filter((r) => r.watched).length
+    activeWatchStat.value = watchedAdded >= records.length - watchedAdded ? 'watched' : 'unwatched'
+    closeRecordSheet()
+    pushNotice(
+      currentPage.value === 'library' ? libraryNotices : homeNotices,
+      {
+        title: `成功导入 ${records.length} 部影片`,
+        message: skipped ? `已跳过 ${skipped} 部重复片名，归入「${categoryLabel}」。` : `已全部写入本地片库（${categoryLabel}）。`,
+        tone: 'success',
+      },
+      RECORD_NOTICE_DURATION,
     )
-  } catch {
-    showRecordNotice('读取失败', '无法读取文件，请检查 TXT、Excel 或 CSV 的内容格式。', 'warning')
-  } finally {
-    input.value = ''
+  } else {
+    showRecordNotice('无需重复导入', '待导入片名均已在片库中。', 'warning')
   }
 }
 
-function moveImportDraft(item, fromWatched: boolean) {
-  const source = fromWatched ? importDraftWatched : importDraftUnwatched
-  const target = fromWatched ? importDraftUnwatched : importDraftWatched
-  source.value = source.value.filter((draft) => draft.id !== item.id)
-  target.value.push(item)
-}
-
-function removeImportDraft(item, watched: boolean) {
-  const source = watched ? importDraftWatched : importDraftUnwatched
-  source.value = source.value.filter((draft) => draft.id !== item.id)
-}
-
-function clearImportDrafts() {
-  importDraftWatched.value = []
-  importDraftUnwatched.value = []
-}
-
-function confirmImportDrafts() {
-  const drafts = [
-    ...importDraftWatched.value.map((item) => ({ ...item, watched: true })),
-    ...importDraftUnwatched.value.map((item) => ({ ...item, watched: false })),
-  ]
-  if (!drafts.length) return
-  const existingTitles = new Set(movieRecords.value.map((movie) => importTitleKey(movie.title || '')))
-  const today = new Date().toISOString().slice(0, 10)
-  const importable = drafts.filter((item) => !existingTitles.has(importTitleKey(item.title)))
-  const records = importable.map((item, index) => ({
-    id: `import-${Date.now()}-${index}`,
-    title: item.title,
-    originalTitle: item.title,
-    meta: '中文清单导入 · 电影',
-    year: '待定',
-    rating: null,
-    personalRating: null,
-    tmdbRating: null,
-    tmdbVoteCount: 0,
-    releaseDate: '',
-    originalLanguage: 'zh',
-    genreIds: [],
-    watched: item.watched,
-    watchedDate: item.watched ? today : '',
-    recordDate: today,
-    poster: 'import',
-    posterText: item.title,
-    poster_path: '',
-    backdrop_path: '',
-    overview: '通过中文片名清单导入，影片资料可稍后补充。',
-    feeling: item.watched ? '已观看，等待补充评价。' : '已加入待看清单。',
-  }))
-  prependMovieRecords(records)
-  clearImportDrafts()
-  showRecordNotice(
-    records.length ? '导入成功' : '无需重复导入',
-    records.length ? `已写入 ${records.length} 部，跳过 ${drafts.length - records.length} 部重复片名。` : '待导入片名均已存在。',
-    records.length ? 'success' : 'warning',
-  )
-}
-
-function tmdbPoster(result) {
-  if (!result.poster_path) return ''
-  return `${tmdbImageBase.value.trim().replace(/\/$/, '')}/w342${result.poster_path}`
+function tmdbPoster(result, size = 'w185') {
+  if (result?.posterUrl) return result.posterUrl
+  if (!result?.poster_path) return ''
+  return `${tmdbImageBase.value.trim().replace(/\/$/, '')}/${size}${result.poster_path}`
 }
 
 async function searchTmdb({ refresh = false } = {}) {
   const query = (refresh ? tmdbSearchLastQuery.value : tmdbQuery.value).trim()
-  const token = tmdbToken.value.trim()
   if (!query) return
-  if (!token) {
+  if (activeSourceNeedsKey.value) {
     tmdbSearchState.value = 'error'
-    tmdbSearchMessage.value = '请先在 TMDB 设置中填写 API 密钥。'
+    tmdbSearchMessage.value = activeSearchSource.value === 'omdb'
+      ? '请先在数据源设置中填写 OMDb API Key，或直接切换免 Key 直连的 Bangumi。'
+      : '请先在数据源设置中填写 TMDB API 密钥，或直接切换免 Key 直连的 Bangumi。'
     return
   }
   tmdbSearchState.value = refresh ? 'success' : 'loading'
@@ -1582,22 +1570,31 @@ async function searchTmdb({ refresh = false } = {}) {
   selectedTmdbResult.value = null
   tmdbSearchLastQuery.value = query
   try {
-    const base = tmdbApiBase.value.trim().replace(/\/$/, '')
-    const request = tmdbRequest(`${base}/search/movie`, { query, language: 'zh-CN', include_adult: 'false', page: '1' })
-    const response = await executeTmdbRequest(request)
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    const data = await response.json()
-    tmdbResults.value = data.results || []
-    tmdbVisibleCount.value = 10
-    tmdbLoadArmed.value = false
-    tmdbPage.value = 1
-    tmdbTotalPages.value = Math.min(data.total_pages || 1, 500)
-    tmdbTotalResults.value = data.total_results ?? tmdbResults.value.length
-    tmdbSearchState.value = 'success'
-  } catch (error) {
+    if (activeSearchSource.value === 'auto') {
+      const data = await searchMediaAuto(query, mediaSourceConfig.value, 1, sourceOrder.value)
+      resolvedSearchSource.value = data.resolvedSource
+      tmdbResults.value = data.results || []
+      tmdbVisibleCount.value = 10
+      tmdbLoadArmed.value = false
+      tmdbPage.value = data.page || 1
+      tmdbTotalPages.value = data.totalPages || 1
+      tmdbTotalResults.value = data.totalResults ?? tmdbResults.value.length
+      tmdbSearchState.value = 'success'
+    } else {
+      const data = await searchMediaBySource(activeSearchSource.value, query, mediaSourceConfig.value, 1)
+      resolvedSearchSource.value = activeSearchSource.value
+      tmdbResults.value = data.results || []
+      tmdbVisibleCount.value = 10
+      tmdbLoadArmed.value = false
+      tmdbPage.value = data.page || 1
+      tmdbTotalPages.value = data.totalPages || 1
+      tmdbTotalResults.value = data.totalResults ?? tmdbResults.value.length
+      tmdbSearchState.value = 'success'
+    }
+  } catch (error: any) {
     tmdbResults.value = []
     tmdbSearchState.value = 'error'
-    tmdbSearchMessage.value = `搜索失败（${error.message}），请检查 Token 与网络设置。`
+    tmdbSearchMessage.value = `搜索失败（${error?.message || error}）`
   } finally {
     tmdbRefreshing.value = false
     tmdbRefreshPull.value = 0
@@ -1608,24 +1605,20 @@ async function loadMoreTmdb() {
   if (tmdbLoadingMore.value || tmdbSearchState.value !== 'success' || tmdbVisibleCount.value >= tmdbTotalResults.value) return
   tmdbLoadingMore.value = true
   try {
-    await new Promise((resolve) => window.setTimeout(resolve, 360))
     if (tmdbVisibleCount.value < tmdbResults.value.length) {
       tmdbVisibleCount.value = Math.min(tmdbVisibleCount.value + 10, tmdbResults.value.length, tmdbTotalResults.value)
       return
     }
     if (tmdbPage.value >= tmdbTotalPages.value) return
-    const base = tmdbApiBase.value.trim().replace(/\/$/, '')
     const nextPage = tmdbPage.value + 1
-    const request = tmdbRequest(`${base}/search/movie`, { query: tmdbSearchLastQuery.value, language: 'zh-CN', include_adult: 'false', page: String(nextPage) })
-    const response = await executeTmdbRequest(request)
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    const data = await response.json()
+    const sourceForPage = activeSearchSource.value === 'auto' ? resolvedSearchSource.value : activeSearchSource.value
+    const data = await searchMediaBySource(sourceForPage, tmdbSearchLastQuery.value, mediaSourceConfig.value, nextPage)
     const existingIds = new Set(tmdbResults.value.map((item) => item.id))
     tmdbResults.value = [...tmdbResults.value, ...(data.results || []).filter((item) => !existingIds.has(item.id))]
     tmdbPage.value = nextPage
     tmdbVisibleCount.value = Math.min(tmdbVisibleCount.value + 10, tmdbResults.value.length, tmdbTotalResults.value)
-  } catch (error) {
-    tmdbSearchMessage.value = `加载更多失败（${error.message}），请稍后重试。`
+  } catch (error: any) {
+    tmdbSearchMessage.value = `加载更多失败（${error?.message || error}），请稍后重试。`
   } finally {
     tmdbLoadingMore.value = false
   }
@@ -1775,22 +1768,42 @@ function handleAddWatchedChange() {
   if (!addWatched.value) addDatePickerOpen.value = false
 }
 
-function addTmdbMovie(result) {
-  const existingMovie = movieRecords.value.find((movie) => String(movie.id) === `tmdb-${result.id}`)
+function isSearchResultSaved(result: any) {
+  const source: MediaSourceId = result?.source || 'tmdb'
+  const externalId = String(result?.externalId ?? result?.id ?? '')
+  const recordId = String(result?.id || '').includes('-') ? String(result.id) : `${source}-${externalId}`
+  return movieRecords.value.some((movie) => String(movie.id) === recordId)
+}
+
+function quickAddSearchResult(result: any) {
+  resetAddForm()
+  addTmdbMovie(result)
+}
+
+function addTmdbMovie(result: UnifiedSearchResult | any) {
+  const source: MediaSourceId = result?.source || 'tmdb'
+  const externalId = String(result?.externalId ?? result?.id ?? '')
+  const recordId = String(result?.id || '').includes('-') ? String(result.id) : `${source}-${externalId}`
+  const existingMovie = movieRecords.value.find((movie) => String(movie.id) === recordId)
   if (existingMovie) {
     showRecordNotice('无需重复添加', '这部影片已经在你的记录中了。', 'warning')
     return existingMovie
   }
-  const movie = {
-    id: `tmdb-${result.id}`,
-    tmdbId: result.id,
+  const sourceTag = result?.sourceLabel || ({ tmdb: 'TMDB', bangumi: 'Bangumi', douban: '豆瓣', omdb: 'OMDb' })[source]
+  const genreNames = Array.isArray(result?.genres) && result.genres.length ? result.genres : []
+  const movie: Movie = {
+    id: recordId,
+    source,
+    externalId,
+    tmdbId: source === 'tmdb' ? Number(externalId) || result.id : undefined,
     title: result.title || result.original_title,
     originalTitle: result.original_title || result.title,
-    meta: `TMDB · ${addMediaType.value}`,
-    year: result.release_date?.slice(0, 4) || '待定',
+    meta: genreNames.length ? genreNames.slice(0, 3).join(' · ') : `${sourceTag} · ${addMediaType.value}`,
+    genres: genreNames.map((name: string) => ({ name })),
+    year: result.year || result.release_date?.slice(0, 4) || '待定',
     rating: addWatched.value && addRating.value ? addRating.value : null,
     personalRating: addWatched.value && addRating.value ? addRating.value : null,
-    tmdbRating: result.vote_average ? Number(result.vote_average.toFixed(1)) : null,
+    tmdbRating: result.vote_average ? Number(Number(result.vote_average).toFixed(1)) : null,
     tmdbVoteCount: result.vote_count || 0,
     releaseDate: result.release_date || '',
     originalLanguage: result.original_language || '',
@@ -1798,10 +1811,12 @@ function addTmdbMovie(result) {
     watched: addWatched.value,
     watchedDate: addWatched.value ? addWatchedDate.value : '',
     recordDate: new Date().toISOString().slice(0, 10),
-    poster: 'tmdb',
+    poster: source,
     posterText: result.title || result.original_title,
-    poster_path: result.poster_path,
-    backdrop_path: result.backdrop_path,
+    poster_path: result.poster_path || null,
+    backdrop_path: result.backdrop_path || null,
+    posterUrl: result.posterUrl || '',
+    backdropUrl: result.backdropUrl || result.posterUrl || '',
     overview: result.overview || '暂无剧情简介。',
     feeling: addWatched.value ? (addReview.value.trim() || '已观看，暂时没有写下评价。') : '刚刚加入待看清单。',
   }
@@ -1813,10 +1828,45 @@ function addTmdbMovie(result) {
 }
 
 async function ensureTmdbDetails(movie, options: { compact?: boolean } = {}) {
+  if (!movie || movie.detailState === 'loading') return
+  const movieIdStr = String(movie.id || '')
+  const detectedSource: MediaSourceId | 'manual' | 'import' = movie.source
+    || (movieIdStr.startsWith('bgm-') ? 'bangumi'
+      : movieIdStr.startsWith('omdb-') ? 'omdb'
+        : movieIdStr.startsWith('douban-') ? 'douban'
+          : (movie.tmdbId || movieIdStr.startsWith('tmdb-')) ? 'tmdb' : 'manual')
+
+  // Non-TMDB external sources (Bangumi / OMDb / Douban)
+  if (detectedSource === 'bangumi' || detectedSource === 'omdb' || detectedSource === 'douban') {
+    if (movie.detailState === 'success' && movie.detailVersion >= 2) return
+    const externalId = String(movie.externalId || movieIdStr.replace(/^(bgm|omdb|douban)-/, ''))
+    if (!externalId) return
+    movie.detailState = 'loading'
+    movie.detailError = ''
+    try {
+      const detail = detectedSource === 'bangumi'
+        ? await fetchBangumiDetails(externalId)
+        : detectedSource === 'omdb'
+          ? await fetchOmdbDetails(externalId, omdbApiKey.value)
+          : await fetchDoubanDetails(externalId, doubanProxyBase.value)
+      Object.assign(movie, detail, {
+        detailVersion: 2,
+        detailState: 'success',
+      })
+      if (movie.genres?.length) {
+        movie.meta = movie.genres.slice(0, 3).map((g) => (typeof g === 'string' ? g : g.name)).join(' · ')
+      }
+    } catch (error: any) {
+      movie.detailState = 'error'
+      movie.detailError = `详细资料加载失败（${error?.message || error}）`
+    }
+    return
+  }
+
   const compact = options.compact ?? movie?.previewOnly === true
   const expectedDetailVersion = compact ? 1 : 2
-  const rawId = movie?.tmdbId ?? (String(movie?.id || '').startsWith('tmdb-') ? String(movie.id).slice(5) : null)
-  if (!rawId || movie.detailState === 'loading' || (movie.detailState === 'success' && movie.detailVersion >= expectedDetailVersion)) return
+  const rawId = movie?.tmdbId ?? (movieIdStr.startsWith('tmdb-') ? movieIdStr.slice(5) : null)
+  if (!rawId || (movie.detailState === 'success' && movie.detailVersion >= expectedDetailVersion)) return
   if (!tmdbToken.value.trim()) {
     movie.detailState = 'error'
     movie.detailError = '请先在设置中配置 TMDB API 密钥。'
@@ -1922,8 +1972,10 @@ async function ensureTmdbDetails(movie, options: { compact?: boolean } = {}) {
 
 function updateWatched(value) {
   if (!selectedMovie.value || isPreviewDetail.value) return
+  const wasWatched = Boolean(selectedMovie.value.watched)
   selectedMovie.value.watched = value
   if (value && !selectedMovie.value.watchedDate) selectedMovie.value.watchedDate = localDateKey()
+  if (!wasWatched && value) celebrateWatchedMovie(selectedMovie.value)
 }
 
 function updateMovieRecord(record) {
@@ -1938,7 +1990,7 @@ function updateMovieRecord(record) {
 }
 
 async function requestPersonDetails(person) {
-  if (!person?.id || person.detailState === 'loading' || person.detailState === 'success') return
+  if (!person?.id || !/^\d+$/.test(String(person.id)) || !tmdbToken.value.trim() || person.detailState === 'loading' || person.detailState === 'success') return
   person.detailState = 'loading'
   try {
     const base = tmdbApiBase.value.trim().replace(/\/$/, '')
@@ -1978,6 +2030,7 @@ function navigateDetail(direction) {
         role="dialog"
         aria-modal="true"
         aria-label="CineLog 启动动画"
+        @click="completeStartupAnimation"
       >
         <div class="first-launch-intro__pixel-grid" aria-hidden="true"></div>
         <div class="first-launch-intro__pixel-cloud" aria-hidden="true">
@@ -2007,7 +2060,7 @@ function navigateDetail(direction) {
     <section
       ref="phoneShell"
       class="phone"
-      :class="[{ 'phone--detail': currentPage === 'detail' }, `motion-${motionIntensity}`]"
+      :class="[{ 'phone--detail': currentPage === 'detail', 'is-christmas': christmasMode }, `motion-${motionIntensity}`]"
       :aria-label="currentPage === 'home' ? `${username}的观影记录首页` : currentPage === 'library' ? '电影列表页面' : currentPage === 'detail' ? '电影详情页面' : '个人设置页面'"
       @pointerdown.capture="edgeBackPointerDown"
       @pointermove.capture="edgeBackPointerMove"
@@ -2015,6 +2068,7 @@ function navigateDetail(direction) {
       @pointercancel.capture="cancelEdgeBackGesture"
       @click.capture="handlePhoneClick"
     >
+      <ChristmasDecor v-if="christmasMode" :show-snow="currentPage === 'home' && !addOpen && !watchedCelebrationMovie" />
       <div class="ambient-orb ambient-orb--one" aria-hidden="true"></div>
       <div class="ambient-orb ambient-orb--two" aria-hidden="true"></div>
 
@@ -2024,65 +2078,72 @@ function navigateDetail(direction) {
       <NoticeStack v-else-if="currentPage === 'settings'" :notices="settingsNotices" placement="settings" :motion="motionIntensity" :duration="NOTICE_DURATION" @dismiss="dismissNotice(settingsNotices, $event)" />
 
       <Transition :name="surfaceTransitionName" :duration="surfaceTransitionDuration">
-        <section v-if="surfacePage === 'home'" key="home" class="surface-view home-surface">
-        <header class="topbar surface-piece" style="--piece-order: 0">
+        <section v-if="surfacePage === 'home'" key="home" class="surface-view home-surface home-surface--board">
+        <header class="topbar topbar--board surface-piece" style="--piece-order: 0">
           <div class="welcome-row">
             <div>
               <h1>{{ username }}的观影记录</h1>
-              <p>把看过的故事，留在这里。</p>
+              <p class="welcome-subline">
+                <span>把看过的故事，留在这里。</span>
+                <em v-if="christmasMode" class="xmas-chip"><Snowflake :size="10" />圣诞特辑</em>
+              </p>
             </div>
             <button class="avatar-button" :style="{ '--avatar-ring': avatarRingColor }" aria-label="打开个人设置" @click="openSettings()">
               <img v-if="avatarUrl" :src="avatarUrl" alt="" />
               <span v-else>{{ username.slice(0, 1) }}</span>
-            </button>
-          </div>
-
-          <div class="dashboard-controls">
-            <section class="status-switch" :class="[`is-${activeWatchStat}`, { switching: statusSwitching }]" aria-label="观看状态筛选">
-              <i class="status-switch__dot" aria-hidden="true"></i>
-              <span class="status-switch__thumb" aria-hidden="true"></span>
-              <button :class="{ selected: activeWatchStat === 'unwatched' }" @click="setWatchStat('unwatched')">
-                <span>未观看</span><strong>{{ unwatchedCount }}</strong>
-              </button>
-              <button :class="{ selected: activeWatchStat === 'watched' }" @click="setWatchStat('watched')">
-                <span>已观看</span><strong>{{ watchedCount }}</strong>
-              </button>
-            </section>
-
-            <button class="view-mode-button" :class="{ 'is-list': viewMode === 'list', switching: viewModeSwitching }" :disabled="viewModeSwitching" :aria-label="viewMode === 'cards' ? '切换为列表视图' : '切换为卡片视图'" @click="toggleViewMode">
-              <Transition name="view-mode-icon" mode="out-in">
-                <img :key="viewMode" :src="viewMode === 'cards' ? pixelCards : pixelRows" alt="" />
-              </Transition>
+              <svg v-if="christmasMode" class="xmas-santa-hat" viewBox="0 0 16 14" aria-hidden="true">
+                <rect x="6" y="1" width="4" height="2" fill="#e5394d" />
+                <rect x="4" y="3" width="7" height="2" fill="#e5394d" />
+                <rect x="3" y="5" width="9" height="2" fill="#e5394d" />
+                <rect x="2" y="7" width="10" height="2" fill="#ff5a6b" />
+                <rect x="11" y="2" width="2" height="2" fill="#e5394d" />
+                <rect x="12" y="4" width="3" height="3" fill="#fffdf6" stroke="#231c38" stroke-width="1" />
+                <rect x="1" y="9" width="12" height="3" rx="1" fill="#fffdf6" stroke="#231c38" stroke-width="1.2" />
+              </svg>
             </button>
           </div>
         </header>
 
-        <section class="record-stage" :class="[{ 'list-stage': viewMode === 'list' }, `is-${activeWatchStat}`]" aria-labelledby="recent-heading">
-          <div class="stage-heading surface-piece" style="--piece-order: 1">
-            <div>
-              <h2 id="recent-heading">{{ activeWatchStat === 'watched' ? '已观看' : '未观看' }}</h2>
-              <p v-if="activeWatchStat === 'watched'">{{ watchedSubtitle }}</p>
-              <p v-else>还有 <strong class="unwatched-number">{{ unwatchedCount }}</strong> 部等待观看</p>
-            </div>
-            <div v-if="activeWatchStat === 'watched' && statPeriod === 'year'" class="year-picker">
-              <button class="year-select" aria-label="选择年份" :aria-expanded="yearMenuOpen" @click="yearMenuOpen = !yearMenuOpen">
-                <span>{{ selectedYear }} 年</span><ChevronDown :size="14" />
-              </button>
-              <Transition name="year-menu">
-                <div v-if="yearMenuOpen" class="year-menu" role="listbox" aria-label="年份列表">
-                  <button v-for="year in watchedYears" :key="year" :class="{ selected: selectedYear === year }" role="option" :aria-selected="selectedYear === year" @click="chooseYear(year)">
-                    <span>{{ year }} 年</span><Check v-if="selectedYear === year" :size="13" />
-                  </button>
-                </div>
-              </Transition>
-            </div>
-            <span v-else-if="activeWatchStat === 'watched'" class="period-badge">{{ periodLabel }}</span>
-          </div>
+        <HomeTicketBoard
+          :movies="displayedMovies"
+          :all-movies="movieRecords"
+          :recent-watched="recentWatchedMovies"
+          :recent-unwatched="recentUnwatchedMovies"
+          :active-watch-stat="activeWatchStat"
+          :view-mode="viewMode"
+          :watched-count="watchedCount"
+          :period-watched-count="homePeriodWatchedCount"
+          :unwatched-count="unwatchedCount"
+          :favourite-count="favouriteCount"
+          :top-genres="homeTopGenres"
+          :average-rating="homeAverageRating"
+          :period-label="periodLabel"
+          :stat-period="statPeriod"
+          :selected-year="selectedYear"
+          :watched-years="watchedYears"
+          :database-empty="movieRecordsReady && !movieRecords.length"
+          :image-base="tmdbImageBase"
+          @set-watch-stat="setWatchStat"
+          @toggle-view-mode="toggleViewMode"
+          @choose-year="chooseYear"
+          @open-quick-view="quickViewMovie = $event"
+          @open-detail="openDetail"
+          @mark-watched="markWatched"
+          @watch-warning="showHomeWatchNotice"
+          @open-library="openLibraryWithFilter"
+          @open-add="openAddSheet('search')"
+        />
 
-          <Transition :name="homeSwapTransition" mode="out-in" class="surface-piece" style="--piece-order: 2">
-            <MovieCarousel v-if="viewMode === 'cards'" :key="`cards-${activeWatchStat}-${statPeriod}-${selectedYear}`" :movies="displayedMovies" :database-empty="movieRecordsReady && !movieRecords.length" :active="currentPage === 'home'" :motion-intensity="motionIntensity" :image-base="tmdbImageBase" @mark-watched="markWatched" @open-detail="openDetail" />
-            <MovieList v-else :key="`list-${activeWatchStat}-${statPeriod}-${selectedYear}`" :movies="displayedMovies" :database-empty="movieRecordsReady && !movieRecords.length" :image-base="tmdbImageBase" @open-detail="openHomeListDetail" @watch-warning="showHomeWatchNotice" @mark-watched="markWatched" />
-          </Transition>
+        <section v-if="viewMode === 'list'" class="home-board-list surface-piece" style="--piece-order: 2" aria-label="首页影片列表">
+          <MovieList
+            :key="`list-${activeWatchStat}-${statPeriod}-${selectedYear}`"
+            :movies="displayedMovies"
+            :database-empty="movieRecordsReady && !movieRecords.length"
+            :image-base="tmdbImageBase"
+            @open-detail="openHomeListDetail"
+            @watch-warning="showHomeWatchNotice"
+            @mark-watched="markWatched"
+          />
         </section>
         </section>
 
@@ -2095,10 +2156,6 @@ function navigateDetail(direction) {
                   :auto="false"
                   stagger-from="last"
                   :stagger-duration="0.018"
-                  :initial="{ y: '105%', opacity: 0, filter: 'blur(4px)' }"
-                  :animate="{ y: 0, opacity: 1, filter: 'blur(0px)' }"
-                  :exit="{ y: '-105%', opacity: 0, filter: 'blur(4px)' }"
-                  :transition="{ type: 'spring', damping: 28, stiffness: 360 }"
                   split-level-class-name="rotating-title__clip"
                 />
                 <span class="library-title-separator">·</span>
@@ -2108,20 +2165,19 @@ function navigateDetail(direction) {
                     :auto="false"
                     stagger-from="last"
                     :stagger-duration="0.018"
-                    :initial="{ y: '105%', opacity: 0, filter: 'blur(4px)' }"
-                    :animate="{ y: 0, opacity: 1, filter: 'blur(0px)' }"
-                    :exit="{ y: '-105%', opacity: 0, filter: 'blur(4px)' }"
-                    :transition="{ type: 'spring', damping: 28, stiffness: 360 }"
                     split-level-class-name="rotating-title__clip"
                   />
                 </span>
               </h1>
             </div>
-            <div class="library-media-switch">
-              <button aria-label="切换内容显示" :aria-expanded="libraryMediaMenuOpen" @click="libraryMediaMenuOpen = !libraryMediaMenuOpen"><span>{{ libraryMediaType }}</span><ChevronDown :size="13" /></button>
-              <Transition name="media-menu">
-                <div v-if="libraryMediaMenuOpen" class="library-media-menu"><button v-for="type in libraryMediaTypes" :key="type" :class="{ selected: libraryMediaType === type }" @click="selectLibraryMediaType(type)">{{ type }}</button></div>
-              </Transition>
+            <div class="library-header-right">
+              <span class="library-count-pill">{{ libraryMovies.length }} 部</span>
+              <div class="library-media-switch">
+                <button aria-label="切换内容显示" :aria-expanded="libraryMediaMenuOpen" @click="libraryMediaMenuOpen = !libraryMediaMenuOpen"><span>{{ libraryMediaType }}</span><ChevronDown :size="13" /></button>
+                <Transition name="media-menu">
+                  <div v-if="libraryMediaMenuOpen" class="library-media-menu"><button v-for="type in libraryMediaTypes" :key="type" :class="{ selected: libraryMediaType === type }" @click="selectLibraryMediaType(type)">{{ type }}</button></div>
+                </Transition>
+              </div>
             </div>
           </header>
 
@@ -2167,24 +2223,56 @@ function navigateDetail(direction) {
               </Transition>
             </div>
             <div class="library-list" aria-live="polite">
-            <article v-for="(movie, index) in libraryMovies" :key="movie.id" class="library-row" :class="{ expanded: expandedLibraryId === movie.id }" :style="{ '--row-order': index, '--row-tint': movieTone(movie) }">
+            <article
+              v-for="(movie, index) in libraryMovies"
+              :key="movie.id"
+              class="library-row"
+              :class="[
+                movie.favourite ? 'is-favourite' : movie.watched ? 'is-watched' : 'is-unwatched',
+                { expanded: expandedLibraryId === movie.id },
+              ]"
+              :style="{ '--row-order': Math.min(index, 8), '--row-tint': movieTone(movie) }"
+            >
               <div class="library-row-main" role="button" tabindex="0" :aria-expanded="expandedLibraryId === movie.id" @click="toggleLibraryMovie(movie.id)" @keydown.enter.prevent="toggleLibraryMovie(movie.id)">
-                <div class="library-poster" :class="`library-poster--${movie.poster}`" :style="libraryPosterStyle(movie)"><span>{{ movie.posterText }}</span></div>
-                <div class="library-copy">
-                  <p>{{ movie.meta }} · {{ movie.year }}</p>
-                  <h2>{{ movie.title }}</h2>
-                  <div class="library-meta"><span class="score" :class="{ muted: movie.rating === null }"><Star :size="12" :fill="movie.rating === null ? 'none' : 'currentColor'" />{{ movie.rating ?? '暂无评分' }}</span></div>
+                <div class="library-poster" :class="`library-poster--${movie.poster}`">
+                  <img v-if="libraryPosterSrc(movie)" :src="libraryPosterSrc(movie)" alt="" loading="lazy" decoding="async" />
+                  <span v-else>{{ movie.posterText }}</span>
                 </div>
-                <button v-if="movie.watched" class="row-action" :class="{ expanded: expandedLibraryId === movie.id }" :aria-label="expandedLibraryId === movie.id ? `收起${movie.title}` : `展开${movie.title}`" @click.stop="toggleLibraryMovie(movie.id)"><ChevronDown :size="17" /></button>
-                <button v-else class="watch-ring" :class="{ armed: armedWatched === movie.id, completing: markingWatched.includes(movie.id) }" :aria-label="armedWatched === movie.id ? `再次确认将${movie.title}标记为已观看` : `将${movie.title}标记为已观看`" @click.stop="markLibraryWatched(movie)">
-                  <svg viewBox="0 0 36 36" aria-hidden="true"><circle class="ring-track" cx="18" cy="18" r="14"/><circle class="ring-progress" cx="18" cy="18" r="14"/><path class="ring-check" d="m11.5 18.2 4.2 4.1 8.8-9"/></svg><span v-if="armedWatched === movie.id" class="confirm-dot">!</span>
+                <div class="library-copy">
+                  <p class="library-copy__kicker">
+                    <em class="library-status-tag" :class="movie.watched ? 'is-watched' : 'is-unwatched'">{{ movie.watched ? movie.year : '待看' }}</em>
+                    <span>{{ movie.meta }}</span>
+                    <Heart v-if="movie.favourite" :size="9" class="library-fav-heart" fill="currentColor" />
+                  </p>
+                  <h2>{{ movie.title }}</h2>
+                  <div class="library-meta">
+                    <span class="score" :class="{ muted: libraryMovieScore(movie) === null }">
+                      <Star :size="11" :fill="libraryMovieScore(movie) === null ? 'none' : 'currentColor'" />
+                      {{ libraryMovieScore(movie) ?? '暂无评分' }}
+                    </span>
+                    <span v-if="movie.watched && movie.watchedDate" class="library-watched-date">{{ movie.watchedDate.slice(5).replace('-', '/') }} 已看</span>
+                  </div>
+                </div>
+                <button v-if="movie.watched" class="row-action" :class="{ expanded: expandedLibraryId === movie.id }" :aria-label="expandedLibraryId === movie.id ? `收起${movie.title}` : `展开${movie.title}`" @click.stop="toggleLibraryMovie(movie.id)"><ChevronDown :size="16" /></button>
+                <button
+                  v-else
+                  type="button"
+                  class="px-watch-stamp"
+                  :class="{ 'is-armed': armedWatched === movie.id, 'is-stamped': markingWatched.includes(movie.id) }"
+                  :aria-label="armedWatched === movie.id ? `再次点击确认将${movie.title}标记为已观看` : `将${movie.title}打卡为已观看`"
+                  @click.stop="markLibraryWatched(movie)"
+                >
+                  <Check :size="12" class="px-watch-stamp__icon" />
+                  <span>{{ markingWatched.includes(movie.id) ? '已看' : armedWatched === movie.id ? '确认' : '打卡' }}</span>
+                  <i v-if="armedWatched === movie.id" class="px-watch-stamp__timer" aria-hidden="true"></i>
+                  <em v-if="markingWatched.includes(movie.id)" class="px-watch-stamp__sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></em>
                 </button>
               </div>
               <Transition name="library-expand">
                 <div v-if="expandedLibraryId === movie.id" class="library-preview">
                   <div class="library-preview__facts"><span>{{ movie.originalTitle }}</span><span>{{ movie.watched ? '已观看' : '未观看' }}</span></div>
                   <p>{{ movie.overview || movie.feeling || '暂无剧情简介。' }}</p>
-                  <div class="library-preview__footer"><button class="library-preview__watch" :class="{ watched: movie.watched }" :aria-label="`将${movie.title}切换为${movie.watched ? '未观看' : '已观看'}`" @click.stop="toggleLibraryWatchStatus(movie)"><span></span>{{ movie.watched ? '已观看' : '未观看' }}</button><button class="library-preview__visit" :aria-label="`访问${movie.title}详情`" @click="openLibraryDetail(movie)">访问 <ArrowUpRight :size="14" /></button></div>
+                  <div class="library-preview__footer"><button class="library-preview__watch" :class="{ watched: movie.watched }" :aria-label="`将${movie.title}切换为${movie.watched ? '未观看' : '已观看'}`" @click.stop="toggleLibraryWatchStatus(movie)"><Check v-if="movie.watched" :size="12" /><span v-else></span>{{ movie.watched ? '已观看' : '标记已看' }}</button><button class="library-preview__visit" :aria-label="`访问${movie.title}详情`" @click="openLibraryDetail(movie)">访问 <ArrowUpRight :size="14" /></button></div>
                 </div>
               </Transition>
             </article>
@@ -2196,7 +2284,7 @@ function navigateDetail(direction) {
       </Transition>
 
       <nav v-if="currentPage === 'home' || currentPage === 'library'" class="bottom-nav" aria-label="主要导航">
-        <button class="add-dock" aria-label="添加电影记录" @click="addOpen = true"><img :src="pixelPlus" alt="" /></button>
+        <button class="add-dock" aria-label="添加电影记录" @click="openAddSheet('search')"><img :src="pixelPlus" alt="" /></button>
         <div class="nav-island">
           <button :class="{ selected: activeTab === 'home' }" aria-label="首页" @click="showHome"><img :src="pixelHome" alt="" /></button>
           <button :class="{ selected: activeTab === 'list' }" aria-label="电影列表" @click="showLibrary"><img :src="pixelMovieList" alt="" /></button>
@@ -2218,26 +2306,90 @@ function navigateDetail(direction) {
       </Transition>
 
       <div v-if="addOpen && (currentPage === 'home' || currentPage === 'library')" class="sheet-backdrop" :class="{ 'is-recording': recordExpanded, 'is-closing': recordClosing }" @click.self="closeRecordSheet">
-        <div class="add-sheet" :class="{ expanded: recordExpanded, closing: recordClosing }" role="dialog" aria-modal="true" aria-label="添加电影记录">
+        <div class="add-sheet expanded" :class="{ closing: recordClosing }" role="dialog" aria-modal="true" aria-label="添加电影记录">
           <div class="sheet-handle"></div>
-          <template v-if="!recordExpanded">
-            <h2>记录一部电影</h2><p>输入电影名称，从 TMDB 获取封面和影片资料。</p><div class="record-entry-actions"><button @click="startRecord">开始记录</button><button class="record-import-entry" @click="startImport"><Upload :size="15" />导入片单</button></div>
-          </template>
-          <template v-else-if="recordContentReady && recordMode === 'search'">
-            <header class="record-header" :class="{ 'has-results': tmdbSearchState === 'success' && tmdbResults.length }"><div><small>{{ tmdbSearchState === 'success' && tmdbResults.length ? `搜索结果 · ${tmdbTotalResults} 部` : '新建记录' }}</small><h2>{{ tmdbSearchState === 'success' && tmdbResults.length ? `“${tmdbSearchLastQuery}”` : '搜索一部电影' }}</h2></div><button aria-label="关闭添加电影" @click="closeRecordSheet"><X :size="19" /></button></header>
-            <form class="tmdb-search" :class="{ 'is-complete': tmdbSearchState === 'success' && tmdbResults.length }" @submit.prevent="tmdbSearchState === 'success' && tmdbResults.length ? resetTmdbSearch() : searchTmdb()"><Search :size="18" /><input v-model="tmdbQuery" autofocus type="search" placeholder="输入电影名称，例如：流浪地球" aria-label="TMDB电影名称" /><button type="submit" :disabled="tmdbSearchState === 'loading'">{{ tmdbSearchState === 'loading' ? '搜索中' : tmdbSearchState === 'success' && tmdbResults.length ? '重新搜索' : '搜索' }}</button></form>
-            <div v-if="!tmdbToken" class="record-api-note"><Database :size="18" /><div><strong>还没有配置 TMDB API 密钥</strong><span>先完成设置，之后输入名称即可获取电影。</span></div><button @click="openTmdbSettingsFromRecord">去设置</button></div>
-            <div v-else-if="tmdbSearchState === 'idle'" class="record-empty"><Search :size="24" /><strong>按名称查找 TMDB</strong><span>搜索结果只用于展示和创建观影记录。</span></div>
+          <div class="add-sheet-topbar add-sheet-topbar--compact">
+            <button type="button" class="add-mode-pill" :class="{ open: addModeMenuOpen }" :aria-expanded="addModeMenuOpen" @click="addModeMenuOpen = !addModeMenuOpen; sourcePickerOpen = false">
+              <Search v-if="recordMode === 'search'" :size="13" />
+              <Pencil v-else-if="recordMode === 'manual'" :size="13" />
+              <Upload v-else :size="13" />
+              <span>{{ recordModeLabel }}</span>
+              <ChevronDown :size="13" />
+            </button>
+            <button
+              v-if="recordMode === 'search'"
+              type="button"
+              class="add-source-pill"
+              :class="{ open: sourcePickerOpen }"
+              :aria-expanded="sourcePickerOpen"
+              @click="sourcePickerOpen = !sourcePickerOpen; addModeMenuOpen = false"
+            >
+              <Database :size="12" />
+              <span>{{ activeSearchSource === 'auto' && tmdbSearchState === 'success' && tmdbResults.length ? `自动·${resolvedSourceMeta.shortLabel}` : activeSourceMeta.shortLabel }}</span>
+              <ChevronDown :size="12" />
+            </button>
+            <button type="button" class="add-sheet-close" aria-label="关闭添加电影" @click="closeRecordSheet"><X :size="18" /></button>
+          </div>
+
+          <Transition name="type-tray">
+            <div v-if="addModeMenuOpen" class="add-fold-drawer" role="tablist" aria-label="切换添加方式">
+              <button type="button" role="tab" :aria-selected="recordMode === 'search'" :class="{ selected: recordMode === 'search' }" @click="startRecord"><Search :size="13" />多源搜索</button>
+              <button type="button" role="tab" :aria-selected="recordMode === 'manual'" :class="{ selected: recordMode === 'manual' }" @click="startManualRecord"><Pencil :size="13" />手动录入</button>
+              <button type="button" role="tab" :aria-selected="recordMode === 'import'" :class="{ selected: recordMode === 'import' }" @click="startImport"><Upload :size="13" />导入片单</button>
+            </div>
+          </Transition>
+
+          <Transition name="type-tray">
+            <div v-if="recordMode === 'search' && sourcePickerOpen" class="add-source-drawer">
+              <div class="source-switcher" role="tablist" aria-label="选择数据源">
+                <button v-for="src in SEARCH_SOURCE_OPTIONS" :key="src.id" type="button" role="tab" :aria-selected="activeSearchSource === src.id" :class="{ selected: activeSearchSource === src.id }" @click="selectSearchSource(src.id)">
+                  <span>{{ src.shortLabel }}</span>
+                </button>
+              </div>
+              <button type="button" class="add-source-settings-jump" @click="openTmdbSettingsFromRecord">
+                <span>数据源设置与排序（{{ sourceOrderSummary }}）</span>
+                <ArrowUpRight :size="13" />
+              </button>
+            </div>
+          </Transition>
+
+          <template v-if="recordMode === 'search'">
+            <div v-if="tmdbSearchState === 'success' && tmdbResults.length" class="record-query-hero">
+              <div>
+                <small>{{ activeSearchSource === 'auto' ? `自动命中 · ${resolvedSourceMeta.label}` : activeSourceMeta.label }} · 共 {{ tmdbTotalResults }} 部</small>
+                <h2>“{{ tmdbSearchLastQuery }}”</h2>
+              </div>
+              <button type="button" class="record-re-search-btn" @click="resetTmdbSearch"><Search :size="12" />重新搜索</button>
+            </div>
+            <form v-else class="tmdb-search" @submit.prevent="searchTmdb()"><Search :size="18" /><input v-model="tmdbQuery" autofocus type="search" :placeholder="searchPlaceholder" aria-label="搜索影片名称" /><button type="submit" :disabled="tmdbSearchState === 'loading'">{{ tmdbSearchState === 'loading' ? '搜索中' : '搜索' }}</button></form>
+            <div v-if="activeSourceNeedsKey" class="record-api-note">
+              <Database :size="18" />
+              <div><strong>还没有配置 {{ activeSourceMeta.shortLabel }} 密钥</strong><span>可前往设置填写，或直接切换「自动 / Bangumi」。</span></div>
+              <div class="record-api-note__actions">
+                <button type="button" @click="selectSearchSource('auto')">切换自动</button>
+                <button type="button" @click="openTmdbSettingsFromRecord">去设置</button>
+              </div>
+            </div>
+            <div v-else-if="tmdbSearchState === 'idle'" class="record-empty"><Search :size="24" /><strong>当前数据源：{{ activeSourceMeta.label }}</strong><span>{{ activeSourceMeta.description }}</span></div>
             <div v-if="tmdbSearchMessage" class="record-message" :class="`is-${tmdbSearchState}`">{{ tmdbSearchMessage }}</div>
-            <div v-if="tmdbSearchState === 'success' && tmdbResults.length" class="tmdb-results-status"><span>已显示 {{ displayedTmdbResults.length }} / {{ tmdbTotalResults }} 部</span><small>每次加载 10 部</small></div>
-            <div v-if="tmdbSearchState === 'success' && !tmdbResults.length" class="record-no-results"><Search :size="24" /><strong>没有找到“{{ tmdbSearchLastQuery }}”</strong><span>TMDB 不会自动纠正中文错别字，请检查片名，或尝试原名、英文名。</span></div>
+            <div v-if="tmdbSearchState === 'success' && tmdbResults.length" class="tmdb-results-status"><span>已显示 {{ displayedTmdbResults.length }} / {{ tmdbTotalResults }} 部</span><button type="button" class="tmdb-source-jump-link" @click="openTmdbSettingsFromRecord">管理数据源 <ArrowUpRight :size="11" /></button></div>
+            <div v-if="tmdbSearchState === 'success' && !tmdbResults.length" class="record-no-results"><Search :size="24" /><strong>没有找到“{{ tmdbSearchLastQuery }}”</strong><span>可尝试切换顶部其他数据源，或使用原名、英文名搜索。</span></div>
             <div v-if="tmdbResults.length" class="tmdb-results" :style="{ '--refresh-pull': `${tmdbRefreshPull}px` }" @scroll="handleTmdbScroll" @wheel.passive="armTmdbLoad" @touchstart="startTmdbPull" @touchmove="moveTmdbPull" @touchend="endTmdbPull" @touchcancel="endTmdbPull">
               <div class="tmdb-refresh-indicator" :class="{ ready: tmdbRefreshPull >= 48, refreshing: tmdbRefreshing }"><i></i><span>{{ tmdbRefreshing ? '正在刷新…' : tmdbRefreshPull >= 48 ? '松开刷新' : '下拉刷新' }}</span></div>
-              <article v-for="(result, index) in displayedTmdbResults" :key="result.id" class="tmdb-result-item" :class="{ 'is-open': selectedTmdbResult?.id === result.id }" :style="{ '--result-delay': `${(index % 10) * 48}ms` }">
+              <article v-for="(result, index) in displayedTmdbResults" :key="result.id" class="tmdb-result-item" :class="{ 'is-open': selectedTmdbResult?.id === result.id }" :style="{ '--result-delay': `${(index % 10) * 32}ms` }">
                 <div class="tmdb-result-summary">
-                  <div class="tmdb-result-poster" :style="tmdbPoster(result) ? { backgroundImage: `url(${tmdbPoster(result)})` } : {}"><span v-if="!result.poster_path">暂无封面</span></div>
-                  <div class="tmdb-result-copy"><small>{{ result.release_date?.slice(0, 4) || '待定' }} · TMDB {{ result.vote_average?.toFixed(1) || '暂无评分' }}</small><strong>{{ result.title || result.original_title }}</strong><p>{{ result.original_title || '暂无原名' }}</p></div>
-                  <button class="tmdb-view-button" :aria-expanded="selectedTmdbResult?.id === result.id" @click="viewTmdbResult(result)">{{ selectedTmdbResult?.id === result.id ? '查看中' : '查看' }}<ChevronDown :size="13" /></button>
+                  <div class="tmdb-result-poster">
+                    <img v-if="tmdbPoster(result, 'w185')" :src="tmdbPoster(result, 'w185')" :alt="result.title || result.original_title" loading="lazy" decoding="async" />
+                    <span v-else>暂无封面</span>
+                  </div>
+                  <div class="tmdb-result-copy"><small>{{ result.year || result.release_date?.slice(0, 4) || '待定' }} · {{ result.sourceLabel || 'TMDB' }} {{ result.vote_average ? Number(result.vote_average).toFixed(1) : '暂无评分' }}</small><strong>{{ result.title || result.original_title }}</strong><p>{{ result.original_title || '暂无原名' }}</p></div>
+                  <div class="tmdb-result-actions">
+                    <button type="button" class="tmdb-quick-add" :class="{ saved: isSearchResultSaved(result) }" :disabled="isSearchResultSaved(result)" :aria-label="isSearchResultSaved(result) ? `${result.title} 已在片库` : `一键加入待看：${result.title}`" @click="quickAddSearchResult(result)">
+                      <Check v-if="isSearchResultSaved(result)" :size="13" />
+                      <Plus v-else :size="14" />
+                    </button>
+                    <button type="button" class="tmdb-view-button" :aria-expanded="selectedTmdbResult?.id === result.id" @click="viewTmdbResult(result)">查看</button>
+                  </div>
                 </div>
               </article>
               <button v-if="displayedTmdbResults.length < tmdbTotalResults" class="tmdb-load-more" :disabled="tmdbLoadingMore" @click="loadMoreTmdb"><i></i>{{ tmdbLoadingMore ? '正在加载下一批…' : '加载下一批 10 部' }}</button>
@@ -2247,68 +2399,138 @@ function navigateDetail(direction) {
             <Transition name="tmdb-modal">
               <div v-if="selectedTmdbResult" class="tmdb-detail-backdrop" @click.self="selectedTmdbResult = null">
                 <section class="tmdb-detail-modal" role="dialog" aria-modal="true" :aria-label="`${selectedTmdbResult.title || selectedTmdbResult.original_title} 添加详情`">
-                  <header class="tmdb-modal-header"><div class="tmdb-result-poster" :style="tmdbPoster(selectedTmdbResult) ? { backgroundImage: `url(${tmdbPoster(selectedTmdbResult)})` } : {}"></div><div><small>{{ selectedTmdbResult.release_date?.slice(0, 4) || '待定' }} · TMDB {{ selectedTmdbResult.vote_average?.toFixed(1) || '暂无评分' }}</small><h3>{{ selectedTmdbResult.title || selectedTmdbResult.original_title }}</h3><p>{{ selectedTmdbResult.original_title || '暂无原名' }}</p></div><button aria-label="收起详情" @click="selectedTmdbResult = null"><X :size="17" /></button></header>
+                  <div class="tmdb-modal-chrome">
+                    <span class="tmdb-modal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span class="tmdb-modal-chrome__title">CINELOG · 影片入库票根</span>
+                    <button type="button" class="tmdb-modal-close" aria-label="收起详情" @click="selectedTmdbResult = null"><X :size="15" /></button>
+                  </div>
+                  <header class="tmdb-modal-header">
+                    <div class="tmdb-result-poster">
+                      <img v-if="tmdbPoster(selectedTmdbResult, 'w342')" :src="tmdbPoster(selectedTmdbResult, 'w342')" alt="" decoding="async" />
+                      <span v-else>NO POSTER</span>
+                    </div>
+                    <div class="tmdb-modal-hero-copy">
+                      <div class="tmdb-modal-badges">
+                        <span class="tmdb-badge tmdb-badge--source">{{ selectedTmdbResult.sourceLabel || 'TMDB' }}</span>
+                        <span class="tmdb-badge tmdb-badge--year">{{ selectedTmdbResult.year || selectedTmdbResult.release_date?.slice(0, 4) || '待定' }}</span>
+                        <span class="tmdb-badge tmdb-badge--rating" :class="{ muted: !selectedTmdbResult.vote_average }"><Star :size="10" :fill="selectedTmdbResult.vote_average ? 'currentColor' : 'none'" />{{ selectedTmdbResult.vote_average ? Number(selectedTmdbResult.vote_average).toFixed(1) : '暂无评分' }}</span>
+                      </div>
+                      <h3>{{ selectedTmdbResult.title || selectedTmdbResult.original_title }}</h3>
+                      <p>{{ selectedTmdbResult.original_title || '暂无原名' }}</p>
+                    </div>
+                  </header>
                   <div class="tmdb-modal-scroll">
-                    <section class="tmdb-info-card" :class="{ expanded: overviewExpanded }"><div class="tmdb-card-title"><span>影片介绍</span><small>{{ selectedTmdbResult.release_date?.slice(0, 4) || '年份待定' }}</small></div><p>{{ selectedTmdbResult.overview || '暂无剧情简介。' }}</p><button class="tmdb-overview-toggle" :aria-expanded="overviewExpanded" @click="overviewExpanded = !overviewExpanded">{{ overviewExpanded ? '收起' : '展开' }}<ChevronDown :size="12" /></button></section>
+                    <section class="tmdb-info-card" :class="{ expanded: overviewExpanded }">
+                      <div class="tmdb-card-title"><span><i class="tmdb-card-dot tmdb-card-dot--sky" aria-hidden="true"></i>影片介绍</span><small>{{ selectedTmdbResult.year || selectedTmdbResult.release_date?.slice(0, 4) || '年份待定' }}</small></div>
+                      <p>{{ selectedTmdbResult.overview || '暂无剧情简介。' }}</p>
+                      <button v-if="(selectedTmdbResult.overview || '').length > 36" type="button" class="tmdb-overview-toggle" :aria-expanded="overviewExpanded" @click="overviewExpanded = !overviewExpanded"><span>{{ overviewExpanded ? '收起简介' : '展开全文' }}</span><ChevronDown :size="12" /></button>
+                    </section>
                     <section class="tmdb-add-card">
-                      <div class="tmdb-card-title"><span>添加设置</span><small>完善你的记录</small></div>
-                      <div class="tmdb-field"><span>类型</span><div class="tmdb-media-select"><button type="button" class="tmdb-media-select__trigger" :class="{ open: addMediaMenuOpen }" aria-haspopup="listbox" :aria-expanded="addMediaMenuOpen" @click="addMediaMenuOpen = !addMediaMenuOpen"><span>{{ addMediaType }}</span><ChevronDown :size="14" /></button><Transition name="media-menu"><div v-if="addMediaMenuOpen" class="tmdb-media-select__menu" role="listbox" aria-label="选择内容类型"><button v-for="type in libraryMediaTypes" :key="type" type="button" role="option" :aria-selected="addMediaType === type" :class="{ selected: addMediaType === type }" @click="chooseAddMediaType(type)"><span>{{ type }}</span><Check v-if="addMediaType === type" :size="13" /></button></div></Transition></div></div>
+                      <div class="tmdb-card-title"><span><i class="tmdb-card-dot tmdb-card-dot--mint" aria-hidden="true"></i>添加设置</span><small>完善你的记录</small></div>
+                      <div class="tmdb-field tmdb-field--compact">
+                        <span>类型</span>
+                        <button type="button" class="tmdb-type-trigger" :class="{ open: addMediaMenuOpen }" aria-haspopup="listbox" :aria-expanded="addMediaMenuOpen" @click="addMediaMenuOpen = !addMediaMenuOpen">
+                          <i class="tmdb-type-trigger__dot" aria-hidden="true"></i>
+                          <span>{{ addMediaType }}</span>
+                          <ChevronDown :size="13" />
+                        </button>
+                      </div>
+                      <Transition name="type-tray">
+                        <div v-if="addMediaMenuOpen" class="tmdb-type-tray" role="listbox" aria-label="选择内容类型">
+                          <div class="tmdb-type-tray__grid">
+                            <button v-for="type in libraryMediaTypes" :key="type" type="button" role="option" :aria-selected="addMediaType === type" :class="{ selected: addMediaType === type }" @click="chooseAddMediaType(type)">
+                              <span>{{ type }}</span>
+                              <Check v-if="addMediaType === type" :size="11" />
+                            </button>
+                          </div>
+                        </div>
+                      </Transition>
                       <div class="tmdb-watch-row" :class="{ watched: addWatched }"><label class="tmdb-watch-toggle"><span><strong>是否已观看</strong><small>{{ addWatched ? '记录评分与观后感' : '加入待看清单' }}</small></span><input v-model="addWatched" type="checkbox" @change="handleAddWatchedChange" /><i aria-hidden="true"></i></label><Transition name="watch-date"><div v-if="addWatched" class="tmdb-watch-date-wrap"><button type="button" class="tmdb-watch-date" :class="{ open: addDatePickerOpen }" aria-haspopup="dialog" :aria-expanded="addDatePickerOpen" @click="toggleWatchedDatePicker"><span><small>观看日期</small><strong>{{ addWatchedDateLabel }}</strong></span><ChevronDown :size="13" /></button></div></Transition></div>
                       <Transition name="watched-fields"><div v-if="addWatched" class="tmdb-watched-fields"><div class="tmdb-rating"><span>个人评分</span><div><button v-for="score in 5" :key="score" type="button" :class="{ selected: addRating >= score * 2 }" :aria-label="`${score * 2} 分`" @click="addRating = score * 2"><Star :size="18" /></button><strong>{{ addRating || '—' }}<small>/ 10</small></strong></div></div><label class="tmdb-review"><span>个人评价</span><textarea v-model="addReview" rows="3" placeholder="写下看完后的感受……"></textarea></label></div></Transition>
-                      <button class="tmdb-confirm-add" @click="addTmdbMovie(selectedTmdbResult)"><Check :size="15" />确认添加</button>
+                      <button type="button" class="tmdb-confirm-add" @click="addTmdbMovie(selectedTmdbResult)"><Check :size="15" />确认添加</button>
                     </section>
+                    <div class="tmdb-modal-stub" aria-hidden="true">
+                      <span class="tmdb-modal-stub__barcode"></span>
+                      <code>ADMIT ONE · CINELOG ARCHIVE</code>
+                    </div>
                   </div>
-                  <DatePickerDialog v-model="addWatchedDate" v-model:open="addDatePickerOpen" title="选择观看日期" />
+                  <DatePickerDialog v-if="addDatePickerOpen" v-model="addWatchedDate" v-model:open="addDatePickerOpen" title="选择观看日期" />
                 </section>
               </div>
             </Transition>
           </template>
+          <template v-else-if="recordContentReady && recordMode === 'manual'">
+            <ManualRecordPanel :media-types="libraryMediaTypes" @close="closeRecordSheet" @save="handleManualMovieSave" @notice="showRecordNotice($event.title, $event.message, $event.type)" />
+          </template>
           <template v-else-if="recordContentReady">
-            <header class="record-header import-record-header"><div><small>中文片单</small><h2>检查后再导入</h2></div><button aria-label="关闭导入片单" @click="closeRecordSheet"><X :size="19" /></button></header>
-            <div class="import-batch-tool"><input ref="importFileInput" class="import-file-input" type="file" accept=".txt,.csv,.xlsx,.xls,text/plain,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" @change="handleImportFile" /><button type="button" @click="importFileInput?.click()"><FileText :size="17" /><span><strong>选择 TXT 或 Excel 片单</strong><small>支持 .txt · .xlsx · .xls · .csv</small></span><Upload :size="15" /></button></div>
-            <section class="import-review">
-              <header><div><strong>待导入列表</strong><small>共 {{ importDraftWatched.length + importDraftUnwatched.length }} 部</small></div><button type="button" :disabled="!importDraftWatched.length && !importDraftUnwatched.length" @click="importCardsReversed = !importCardsReversed"><ArrowDownUp :size="14" />交换上下</button></header>
-              <div class="import-card-stack" :class="{ reversed: importCardsReversed }">
-                <section class="import-draft-card watched-card">
-                  <header><div><span></span><strong>已观看</strong></div><small>{{ importDraftWatched.length }} 部</small></header>
-                  <TransitionGroup name="import-row" tag="div" class="import-draft-list">
-                    <article v-for="item in importDraftWatched" :key="item.id"><div><Check :size="12" /><strong>{{ item.title }}</strong></div><span><button type="button" aria-label="移动到未观看" @click="moveImportDraft(item, true)"><ArrowDownUp :size="12" /></button><button type="button" aria-label="移除待导入条目" @click="removeImportDraft(item, true)"><Trash2 :size="12" /></button></span></article>
-                    <p v-if="!importDraftWatched.length" key="watched-empty">已观看片名会显示在这里</p>
-                  </TransitionGroup>
-                </section>
-                <section class="import-draft-card unwatched-card">
-                  <header><div><span></span><strong>未观看</strong></div><small>{{ importDraftUnwatched.length }} 部</small></header>
-                  <TransitionGroup name="import-row" tag="div" class="import-draft-list">
-                    <article v-for="item in importDraftUnwatched" :key="item.id"><div><span class="pending-dot"></span><strong>{{ item.title }}</strong></div><span><button type="button" aria-label="移动到已观看" @click="moveImportDraft(item, false)"><ArrowDownUp :size="12" /></button><button type="button" aria-label="移除待导入条目" @click="removeImportDraft(item, false)"><Trash2 :size="12" /></button></span></article>
-                    <p v-if="!importDraftUnwatched.length" key="unwatched-empty">未观看片名会显示在这里</p>
-                  </TransitionGroup>
-                </section>
-              </div>
-            </section>
-            <footer class="import-actions"><button type="button" :disabled="!importDraftWatched.length && !importDraftUnwatched.length" @click="clearImportDrafts">清空</button><button type="button" :disabled="!importDraftWatched.length && !importDraftUnwatched.length" @click="confirmImportDrafts"><Check :size="15" />确认导入 {{ importDraftWatched.length + importDraftUnwatched.length || '' }}</button></footer>
+            <ImportSheetPanel :media-types="libraryMediaTypes" :existing-title-keys="existingImportTitleKeys" @close="closeRecordSheet" @confirm="handleImportConfirm" @notice="showRecordNotice($event.title, $event.message, $event.type)" />
           </template>
         </div>
       </div>
 
       <div v-if="posterFlight" class="poster-flight" :class="`poster-flight--${posterFlight.movie.poster}`" :style="{ '--flight-left': `${posterFlight.left}px`, '--flight-top': `${posterFlight.top}px`, '--flight-width': `${posterFlight.width}px`, '--flight-height': `${posterFlight.height}px`, ...posterFlightStyle(posterFlight.movie) }" aria-hidden="true"></div>
 
-      <MovieDetail ref="movieDetail" v-if="currentPage === 'detail' && selectedMovie" :movie="selectedMovie" :entry-mode="detailEntry" :motion-intensity="motionIntensity" :image-base="tmdbImageBase" :layout-order="detailLayout.map((item) => item.id)" :preview-mode="isPreviewDetail" @back="closeDetail" @navigate="navigateDetail" @update-watched="updateWatched" @update-record="updateMovieRecord" @request-person="requestPersonDetails" @preview-movie="openTmdbPreview" @request-save="openPreviewSaveDialog" />
+      <MovieDetail ref="movieDetail" v-if="currentPage === 'detail' && selectedMovie" :movie="selectedMovie" :entry-mode="detailEntry" :motion-intensity="motionIntensity" :image-base="tmdbImageBase" :layout-order="detailLayoutIds" :preview-mode="isPreviewDetail" @back="closeDetail" @navigate="navigateDetail" @update-watched="updateWatched" @update-record="updateMovieRecord" @request-person="requestPersonDetails" @preview-movie="openTmdbPreview" @request-save="openPreviewSaveDialog" />
 
       <Transition name="tmdb-modal">
         <div v-if="previewSaveOpen && previewAddResult" class="tmdb-detail-backdrop preview-save-backdrop" @click.self="closePreviewSaveDialog">
           <section class="tmdb-detail-modal" role="dialog" aria-modal="true" :aria-label="`${previewAddResult.title} 添加详情`">
-            <header class="tmdb-modal-header"><div class="tmdb-result-poster" :style="tmdbPoster(previewAddResult) ? { backgroundImage: `url(${tmdbPoster(previewAddResult)})` } : {}"></div><div><small>{{ previewAddResult.release_date?.slice(0, 4) || '待定' }} · TMDB {{ previewAddResult.vote_average?.toFixed(1) || '暂无评分' }}</small><h3>{{ previewAddResult.title }}</h3><p>{{ previewAddResult.original_title || '暂无原名' }}</p></div><button aria-label="关闭添加" @click="closePreviewSaveDialog"><X :size="17" /></button></header>
+            <div class="tmdb-modal-chrome">
+              <span class="tmdb-modal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="tmdb-modal-chrome__title">CINELOG · 影片入库票根</span>
+              <button type="button" class="tmdb-modal-close" aria-label="关闭添加" @click="closePreviewSaveDialog"><X :size="15" /></button>
+            </div>
+            <header class="tmdb-modal-header">
+              <div class="tmdb-result-poster">
+                <img v-if="previewAddResult.poster_path" :src="tmdbPoster(previewAddResult, 'w342')" alt="" decoding="async" />
+                <span v-else>NO POSTER</span>
+              </div>
+              <div class="tmdb-modal-hero-copy">
+                <div class="tmdb-modal-badges">
+                  <span class="tmdb-badge tmdb-badge--source">TMDB</span>
+                  <span class="tmdb-badge tmdb-badge--year">{{ previewAddResult.release_date?.slice(0, 4) || '待定' }}</span>
+                  <span class="tmdb-badge tmdb-badge--rating" :class="{ muted: !previewAddResult.vote_average }"><Star :size="10" :fill="previewAddResult.vote_average ? 'currentColor' : 'none'" />{{ previewAddResult.vote_average?.toFixed(1) || '暂无评分' }}</span>
+                </div>
+                <h3>{{ previewAddResult.title }}</h3>
+                <p>{{ previewAddResult.original_title || '暂无原名' }}</p>
+              </div>
+            </header>
             <div class="tmdb-modal-scroll">
-              <section class="tmdb-info-card" :class="{ expanded: overviewExpanded }"><div class="tmdb-card-title"><span>影片介绍</span><small>{{ previewAddResult.release_date?.slice(0, 4) || '年份待定' }}</small></div><p>{{ previewAddResult.overview || '暂无剧情简介。' }}</p><button class="tmdb-overview-toggle" :aria-expanded="overviewExpanded" @click="overviewExpanded = !overviewExpanded">{{ overviewExpanded ? '收起' : '展开' }}<ChevronDown :size="12" /></button></section>
+              <section class="tmdb-info-card" :class="{ expanded: overviewExpanded }">
+                <div class="tmdb-card-title"><span><i class="tmdb-card-dot tmdb-card-dot--sky" aria-hidden="true"></i>影片介绍</span><small>{{ previewAddResult.release_date?.slice(0, 4) || '年份待定' }}</small></div>
+                <p>{{ previewAddResult.overview || '暂无剧情简介。' }}</p>
+                <button v-if="(previewAddResult.overview || '').length > 36" type="button" class="tmdb-overview-toggle" :aria-expanded="overviewExpanded" @click="overviewExpanded = !overviewExpanded"><span>{{ overviewExpanded ? '收起简介' : '展开全文' }}</span><ChevronDown :size="12" /></button>
+              </section>
               <section class="tmdb-add-card">
-                <div class="tmdb-card-title"><span>添加设置</span><small>完善你的记录</small></div>
-                <div class="tmdb-field"><span>类型</span><div class="tmdb-media-select"><button type="button" class="tmdb-media-select__trigger" :class="{ open: addMediaMenuOpen }" aria-haspopup="listbox" :aria-expanded="addMediaMenuOpen" @click="addMediaMenuOpen = !addMediaMenuOpen"><span>{{ addMediaType }}</span><ChevronDown :size="14" /></button><Transition name="media-menu"><div v-if="addMediaMenuOpen" class="tmdb-media-select__menu" role="listbox" aria-label="选择内容类型"><button v-for="type in libraryMediaTypes" :key="type" type="button" role="option" :aria-selected="addMediaType === type" :class="{ selected: addMediaType === type }" @click="chooseAddMediaType(type)"><span>{{ type }}</span><Check v-if="addMediaType === type" :size="13" /></button></div></Transition></div></div>
+                <div class="tmdb-card-title"><span><i class="tmdb-card-dot tmdb-card-dot--mint" aria-hidden="true"></i>添加设置</span><small>完善你的记录</small></div>
+                <div class="tmdb-field tmdb-field--compact">
+                        <span>类型</span>
+                        <button type="button" class="tmdb-type-trigger" :class="{ open: addMediaMenuOpen }" aria-haspopup="listbox" :aria-expanded="addMediaMenuOpen" @click="addMediaMenuOpen = !addMediaMenuOpen">
+                          <i class="tmdb-type-trigger__dot" aria-hidden="true"></i>
+                          <span>{{ addMediaType }}</span>
+                          <ChevronDown :size="13" />
+                        </button>
+                      </div>
+                      <Transition name="type-tray">
+                        <div v-if="addMediaMenuOpen" class="tmdb-type-tray" role="listbox" aria-label="选择内容类型">
+                          <div class="tmdb-type-tray__grid">
+                            <button v-for="type in libraryMediaTypes" :key="type" type="button" role="option" :aria-selected="addMediaType === type" :class="{ selected: addMediaType === type }" @click="chooseAddMediaType(type)">
+                              <span>{{ type }}</span>
+                              <Check v-if="addMediaType === type" :size="11" />
+                            </button>
+                          </div>
+                        </div>
+                      </Transition>
                 <div class="tmdb-watch-row" :class="{ watched: addWatched }"><label class="tmdb-watch-toggle"><span><strong>是否已观看</strong><small>{{ addWatched ? '记录评分与观后感' : '加入待看清单' }}</small></span><input v-model="addWatched" type="checkbox" @change="handleAddWatchedChange" /><i aria-hidden="true"></i></label><Transition name="watch-date"><div v-if="addWatched" class="tmdb-watch-date-wrap"><button type="button" class="tmdb-watch-date" :class="{ open: addDatePickerOpen }" aria-haspopup="dialog" :aria-expanded="addDatePickerOpen" @click="toggleWatchedDatePicker"><span><small>观看日期</small><strong>{{ addWatchedDateLabel }}</strong></span><ChevronDown :size="13" /></button></div></Transition></div>
                 <Transition name="watched-fields"><div v-if="addWatched" class="tmdb-watched-fields"><div class="tmdb-rating"><span>个人评分</span><div><button v-for="score in 5" :key="score" type="button" :class="{ selected: addRating >= score * 2 }" :aria-label="`${score * 2} 分`" @click="addRating = score * 2"><Star :size="18" /></button><strong>{{ addRating || '—' }}<small>/ 10</small></strong></div></div><label class="tmdb-review"><span>个人评价</span><textarea v-model="addReview" rows="3" placeholder="写下看完后的感受……"></textarea></label></div></Transition>
-                <button class="tmdb-confirm-add" @click="savePreviewMovie"><Check :size="15" />确认添加</button>
+                <button type="button" class="tmdb-confirm-add" @click="savePreviewMovie"><Check :size="15" />确认添加</button>
               </section>
+              <div class="tmdb-modal-stub" aria-hidden="true">
+                <span class="tmdb-modal-stub__barcode"></span>
+                <code>ADMIT ONE · CINELOG ARCHIVE</code>
+              </div>
             </div>
-            <DatePickerDialog v-model="addWatchedDate" v-model:open="addDatePickerOpen" title="选择观看日期" />
+            <DatePickerDialog v-if="addDatePickerOpen" v-model="addWatchedDate" v-model:open="addDatePickerOpen" title="选择观看日期" />
           </section>
         </div>
       </Transition>
@@ -2320,8 +2542,8 @@ function navigateDetail(direction) {
               <header class="settings-header settings-piece" style="--settings-order: 0">
                 <button :aria-label="settingsSection === 'hub' ? '返回首页' : '返回设置'" @click="backFromSettings"><ChevronLeft :size="22" /></button>
                 <div>
-                  <h1>{{ settingsSection === 'hub' ? '设置' : settingsSection === 'profile' ? '个人信息' : settingsSection === 'home' ? '首页编辑' : settingsSection === 'library' ? '列表设置' : settingsSection === 'categories' ? '分类设置' : settingsSection === 'detail-layout' ? '电影详情布局' : settingsSection === 'animation' ? '动画强度设置' : settingsSection === 'database' ? '数据库设置' : 'TMDB 设置' }}</h1>
-                  <p>{{ settingsSection === 'hub' ? '把常用设置收进清晰的分类里。' : settingsSection === 'profile' ? '头像和名称会显示在首页。' : settingsSection === 'home' ? '控制首页优先状态、统计单位与展示数量。' : settingsSection === 'library' ? '统一管理标签、排序与工具位置。' : settingsSection === 'categories' ? '管理两层分类、自定义内容与显示顺序。' : settingsSection === 'detail-layout' ? '调整详情模块的优先展示顺序。' : settingsSection === 'animation' ? '统一控制所有页面的动态幅度与启动动画。' : settingsSection === 'database' ? '查看当前设备的本地数据库状态。' : '配置 API 密钥与代理连接。' }}</p>
+                  <h1>{{ settingsSection === 'hub' ? '设置' : settingsSection === 'profile' ? '个人信息' : settingsSection === 'home' ? '首页编辑' : settingsSection === 'library' ? '列表设置' : settingsSection === 'categories' ? '分类设置' : settingsSection === 'detail-layout' ? '电影详情布局' : settingsSection === 'animation' ? '动画强度设置' : settingsSection === 'database' ? '数据库设置' : '数据源设置' }}</h1>
+                  <p>{{ settingsSection === 'hub' ? '把常用设置收进清晰的分类里。' : settingsSection === 'profile' ? '头像和名称会显示在首页。' : settingsSection === 'home' ? '控制首页优先状态、统计单位与展示数量。' : settingsSection === 'library' ? '统一管理标签、排序与工具位置。' : settingsSection === 'categories' ? '管理两层分类、自定义内容与显示顺序。' : settingsSection === 'detail-layout' ? '调整详情模块的优先展示顺序。' : settingsSection === 'animation' ? '统一控制所有页面的动态幅度与启动动画。' : settingsSection === 'database' ? '查看当前设备的本地数据库状态。' : '自由切换 Bangumi、TMDB、豆瓣与 OMDb 数据源。' }}</p>
                 </div>
               </header>
 
@@ -2341,13 +2563,18 @@ function navigateDetail(direction) {
                     <span><strong>模式选择</strong><small>背景与手机显示模式同步</small></span>
                     <Transition name="theme-label" mode="out-in"><b :key="themeMode">{{ themeModeLabel }}</b></Transition>
                   </button>
+                  <button type="button" class="theme-mode-row xmas-mode-row" :class="{ active: christmasMode }" :aria-pressed="christmasMode" @click="christmasMode = !christmasMode; showSettingsAutoSaved(christmasMode ? '已开启圣诞节像素氛围' : '已关闭圣诞节像素氛围')">
+                    <i class="settings-icon settings-icon--xmas"><Snowflake :size="18" /></i>
+                    <span><strong>圣诞节氛围</strong><small>像素飘雪、彩灯挂饰与节日徽章</small></span>
+                    <b>{{ christmasMode ? '开启' : '关闭' }}</b>
+                  </button>
                   <button @click="openSettingsSection('home')"><i class="settings-icon settings-icon--home"><House :size="18" /></i><span><strong>首页编辑</strong><small>优先状态、统计单位与展示数量</small></span><ChevronRight :size="18" /></button>
                   <button @click="openSettingsSection('library')"><i class="settings-icon settings-icon--library"><SlidersHorizontal :size="18" /></i><span><strong>列表设置</strong><small>标签、排序与工具位置</small></span><ChevronRight :size="18" /></button>
                   <button @click="openSettingsSection('categories')"><i class="settings-icon settings-icon--categories"><FolderTree :size="18" /></i><span><strong>分类设置</strong><small>两层分类、自定义与拖动排序</small></span><ChevronRight :size="18" /></button>
                   <button @click="openSettingsSection('detail-layout')"><i class="settings-icon settings-icon--detail"><LayoutPanelTop :size="18" /></i><span><strong>电影详情布局</strong><small>{{ detailLayout.length }} 个显示 · {{ hiddenDetailLayout.length }} 个隐藏</small></span><ChevronRight :size="18" /></button>
                   <button @click="openSettingsSection('animation')"><i class="settings-icon settings-icon--animation"><Play :size="18" /></i><span><strong>动画强度设置</strong><small>当前强度：{{ motionIntensity === 'high' ? '高' : motionIntensity === 'medium' ? '中' : '低' }}</small></span><ChevronRight :size="18" /></button>
                   <button @click="openSettingsSection('database')"><i class="settings-icon settings-icon--database"><HardDrive :size="18" /></i><span><strong>数据库设置</strong><small>本地引擎、连接状态与数据概况</small></span><ChevronRight :size="18" /></button>
-                  <button @click="openSettingsSection('tmdb')"><i class="settings-icon settings-icon--tmdb"><Database :size="18" /></i><span><strong>TMDB 设置</strong><small>API 密钥与代理连接</small></span><ChevronRight :size="18" /></button>
+                  <button @click="openSettingsSection('tmdb')"><i class="settings-icon settings-icon--tmdb"><Database :size="18" /></i><span><strong>数据源设置</strong><small>Bangumi · TMDB · 豆瓣 · OMDb</small></span><ChevronRight :size="18" /></button>
                 </div>
                 <p class="settings-footnote settings-piece" style="--settings-order: 3">所有设置只保存在当前浏览器中。</p>
               </template>
@@ -2452,21 +2679,75 @@ function navigateDetail(direction) {
               </template>
 
               <template v-else>
-                <div class="tmdb-notice settings-piece" style="--settings-order: 1">
-                  <Database :size="20" />
-                  <div><strong>TMDB 官方服务</strong><p>应用固定连接 TMDB 官方 API 与图片服务。</p></div>
+                <div class="settings-group settings-piece" style="--settings-order: 1">
+                  <label>默认搜索数据源</label>
+                  <div class="period-options source-default-options" role="group" aria-label="默认搜索数据源">
+                    <button v-for="src in SEARCH_SOURCE_OPTIONS" :key="src.id" type="button" :class="{ selected: defaultSearchSource === src.id }" @click="defaultSearchSource = src.id">{{ src.shortLabel }}</button>
+                  </div>
+                  <small>选择「自动」时，将严格按下方从上到下顺序依次尝试（{{ sourceOrderSummary }}），自动跳过未配置密钥的源。</small>
                 </div>
-                <div class="tmdb-native-warning settings-piece" style="--settings-order: 2"><strong>需要开启代理</strong><span>请先在手机或电脑开启可访问 TMDB 的代理，再测试连接。</span></div>
-                <div class="settings-group settings-piece" style="--settings-order: 3"><label for="tmdb-token">API 密钥</label><input id="tmdb-token" v-model.trim="tmdbToken" data-auto-save type="password" autocomplete="off" placeholder="输入 TMDB v3 API 密钥" /><small>支持 v3 API 密钥或 v4 Read Access Token，密钥只保存在当前设备。</small><a class="tmdb-api-key-link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">点击前往获取 API 密钥 <ArrowUpRight :size="14" /></a></div>
-                <div class="settings-group settings-piece" style="--settings-order: 4"><label for="tmdb-api">API 地址</label><input id="tmdb-api" v-model="tmdbApiBase" readonly /><small>固定使用 TMDB 官方 API。</small></div>
-                <div class="settings-group settings-piece" style="--settings-order: 5"><label for="tmdb-image">图片地址</label><input id="tmdb-image" v-model="tmdbImageBase" readonly /><small>固定使用 TMDB 官方图片服务。</small></div>
-                <button class="tmdb-test settings-piece" style="--settings-order: 6" :disabled="tmdbTestState === 'testing'" @click="testTmdbConnection">{{ tmdbTestState === 'testing' ? '正在测试…' : '测试连接' }}</button>
-                <p v-if="tmdbTestMessage" class="tmdb-result" :class="`is-${tmdbTestState}`">{{ tmdbTestMessage }}</p>
+
+                <div class="source-order-toolbar settings-piece" style="--settings-order: 2">
+                  <span>自动检索顺序 · 点右侧箭头上下调整</span>
+                  <button v-if="isCustomSourceOrder" type="button" class="source-order-reset" @click="resetSourceOrder"><RotateCcw :size="12" />恢复默认</button>
+                </div>
+
+                <TransitionGroup name="source-card-order" tag="div" class="source-config-list">
+                  <section v-for="(src, index) in orderedMediaSources" :key="src.id" class="source-config-card settings-piece" :style="{ '--settings-order': index + 2 }">
+                    <header>
+                      <div>
+                        <strong><em class="source-priority-badge">0{{ index + 1 }}</em> {{ src.id === 'bangumi' ? 'Bangumi 番组计划' : src.id === 'tmdb' ? 'TMDB 电影库' : src.id === 'omdb' ? 'OMDb (IMDb / 烂番茄)' : '豆瓣电影' }}</strong>
+                        <span>{{ src.id === 'bangumi' ? '免 API 密钥 · 国内直连 · 动漫/动画电影/日剧首选' : src.id === 'tmdb' ? '电影资料最全 · 支持自定义反代地址免梯直连' : src.id === 'omdb' ? '英文片名搜索 · 附带 IMDb、烂番茄与 Metascore 评分' : 'Android App 免代理直连；支持搜片名或直接贴豆瓣链接' }}</span>
+                      </div>
+                      <div class="source-card-actions">
+                        <div class="source-move-group" role="group" :aria-label="`调整 ${src.shortLabel} 顺序`">
+                          <button type="button" class="source-move-btn" :disabled="index === 0" :aria-label="`将 ${src.shortLabel} 上移一位`" @click="moveSourceOrder(src.id, -1)"><ChevronUp :size="14" /></button>
+                          <button type="button" class="source-move-btn" :disabled="index === orderedMediaSources.length - 1" :aria-label="`将 ${src.shortLabel} 下移一位`" @click="moveSourceOrder(src.id, 1)"><ChevronDown :size="14" /></button>
+                        </div>
+                        <button type="button" class="source-test-btn" :disabled="tmdbTestState === 'testing'" @click="testTmdbConnection(src.id)">测试</button>
+                      </div>
+                    </header>
+
+                    <template v-if="src.id === 'tmdb'">
+                      <div class="settings-group"><label for="tmdb-token">API 密钥</label><input id="tmdb-token" v-model.trim="tmdbToken" data-auto-save type="password" autocomplete="off" placeholder="输入 TMDB v3 API Key 或 v4 Token" /><a class="tmdb-api-key-link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">获取 TMDB 密钥 <ArrowUpRight :size="14" /></a></div>
+                      <div class="settings-group"><label for="tmdb-api">API 地址（可填反代）</label><input id="tmdb-api" v-model.trim="tmdbApiBase" data-auto-save placeholder="https://api.themoviedb.org/3" /></div>
+                      <div class="settings-group"><label for="tmdb-image">图片地址（可填反代）</label><input id="tmdb-image" v-model.trim="tmdbImageBase" data-auto-save placeholder="https://image.tmdb.org/t/p" /></div>
+                      <button type="button" class="source-reset-btn" @click="resetTmdbEndpoints"><RotateCcw :size="13" />恢复 TMDB 官方地址</button>
+                    </template>
+
+                    <template v-else-if="src.id === 'omdb'">
+                      <div class="settings-group"><label for="omdb-key">OMDb API Key</label><input id="omdb-key" v-model.trim="omdbApiKey" data-auto-save type="password" autocomplete="off" placeholder="输入 OMDb API Key" /><a class="tmdb-api-key-link" href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noreferrer">免费申请 OMDb Key <ArrowUpRight :size="14" /></a></div>
+                    </template>
+
+                    <template v-else-if="src.id === 'douban'">
+                      <div class="settings-group"><label for="douban-proxy">网页端代理前缀（手机端留空即可）</label><input id="douban-proxy" v-model.trim="doubanProxyBase" data-auto-save placeholder="例如：https://your-worker.workers.dev/?url={url}" /><small>仅用于解除浏览器跨域限制，Android 端始终直连豆瓣。</small></div>
+                    </template>
+                  </section>
+                </TransitionGroup>
+
+                <p v-if="tmdbTestMessage" class="tmdb-result" :class="`is-${tmdbTestState}`">[{{ sourceTestTarget.toUpperCase() }}] {{ tmdbTestMessage }}</p>
               </template>
             </div>
           </Transition>
         </section>
       </Transition>
+      <HomeQuickDetailModal
+        :movie="quickViewMovie"
+        :image-base="tmdbImageBase"
+        @close="quickViewMovie = null"
+        @open-detail="openDetail"
+        @mark-watched="markWatched"
+        @watch-warning="showHomeWatchNotice"
+      />
+      <WatchedCelebrationModal
+        :movie="watchedCelebrationMovie"
+        :burst-key="watchedCelebrationKey"
+        :watched-count="watchedCount"
+        :poster-src="watchedCelebrationMovie ? libraryPosterSrc(watchedCelebrationMovie) : ''"
+        :fallback-date="localDateKey()"
+        @close="closeWatchedCelebration"
+        @rate="rateCelebratedMovie"
+      />
     </section>
   </main>
 </template>

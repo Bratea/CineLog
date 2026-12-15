@@ -98,18 +98,28 @@ export async function getLocalValue<T = unknown>(key: string): Promise<T | undef
   return legacyValue
 }
 
-export async function setLocalValue<T>(key: string, value: T): Promise<void> {
+export async function setLocalValue<T>(key: string, value: T, serializedJson?: string): Promise<void> {
   if (!isNativeDatabase()) {
-    await runWebTransaction('readwrite', (store) => store.put(value, key))
+    const payload = serializedJson !== undefined ? JSON.parse(serializedJson) : value
+    await runWebTransaction('readwrite', (store) => store.put(payload, key))
     return
   }
 
   const database = await openNativeDatabase()
+  const json = serializedJson ?? JSON.stringify(value)
   await database.run(
     `INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    [key, JSON.stringify(value), Date.now()],
+    [key, json, Date.now()],
   )
+}
+
+export async function setLocalMovieCount(count: number): Promise<void> {
+  try {
+    localStorage.setItem('cinelog-movie-records-count', String(count))
+  } catch {
+    // Ignore storage quota issues for cached count metadata.
+  }
 }
 
 export async function getDatabaseInfo(): Promise<DatabaseInfo> {
@@ -137,15 +147,19 @@ export async function getDatabaseInfo(): Promise<DatabaseInfo> {
 
   const database = await openNativeDatabase()
   const summary = await database.query('SELECT COUNT(*) AS count, MAX(updated_at) AS updated_at FROM app_state')
-  const records = await database.query('SELECT value FROM app_state WHERE key = ? LIMIT 1', ['movie-records'])
   const pageCount = await database.query('PRAGMA page_count')
   const pageSize = await database.query('PRAGMA page_size')
-  const rawRecords = records.values?.[0]?.value
-  let movieRecords = []
-  try {
-    movieRecords = typeof rawRecords === 'string' ? JSON.parse(rawRecords) : []
-  } catch {
-    movieRecords = []
+  const cachedCount = Number(localStorage.getItem('cinelog-movie-records-count'))
+  let movieRecordCount = Number.isFinite(cachedCount) && cachedCount >= 0 ? cachedCount : -1
+  if (movieRecordCount < 0) {
+    const records = await database.query('SELECT value FROM app_state WHERE key = ? LIMIT 1', ['movie-records'])
+    const rawRecords = records.values?.[0]?.value
+    try {
+      const parsed = typeof rawRecords === 'string' ? JSON.parse(rawRecords) : []
+      movieRecordCount = Array.isArray(parsed) ? parsed.length : 0
+    } catch {
+      movieRecordCount = 0
+    }
   }
 
   return {
@@ -158,7 +172,7 @@ export async function getDatabaseInfo(): Promise<DatabaseInfo> {
     containerName: 'app_state',
     encryption: '未加密，仅应用私有目录可访问',
     stateEntries: Number(summary.values?.[0]?.count || 0),
-    movieRecords: Array.isArray(movieRecords) ? movieRecords.length : 0,
+    movieRecords: movieRecordCount,
     updatedAt: Number(summary.values?.[0]?.updated_at || 0) || null,
     storageUsage: Number(pageCount.values?.[0]?.page_count || 0) * Number(pageSize.values?.[0]?.page_size || 0),
     storageQuota: 0,

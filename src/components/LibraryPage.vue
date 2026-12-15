@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Check, ChevronRight, Circle, Search, Star } from 'lucide-vue-next'
-import cinematicAnimeCollage from '../assets/cinematic-anime-collage.png'
+import cinematicAnimeCollage from '../assets/cinematic-anime-collage.webp'
 import type { Movie } from '../types'
 
 const props = defineProps<{ movies: Movie[]; homeIcon: string; listIcon: string }>()
@@ -142,7 +142,7 @@ function posterStyle(movie) {
 .empty-state { display: grid; place-items: center; gap: 6px; padding: 47px 16px; color: #a0a1a6; text-align: center; }
 .empty-state strong { color: #55565b; font-size: 13px; }
 .empty-state span { font-size: 10px; }
-.library-nav { position: absolute; right: 20px; bottom: 22px; display: grid; grid-template-columns: repeat(2, 1fr); width: 116px; height: 59px; padding: 5px 7px; border: 1px solid rgba(255,255,255,.12); border-radius: 23px; background: rgba(23,24,27,.93); box-shadow: 0 13px 25px rgba(0,0,0,.2); backdrop-filter: blur(20px); }
+.library-nav { position: absolute; right: 20px; bottom: 22px; display: grid; grid-template-columns: repeat(2, 1fr); width: 116px; height: 59px; padding: 5px 7px; border: 1px solid rgba(255,255,255,.12); border-radius: 23px; background: rgba(23,24,27,.96); box-shadow: 0 12px 24px rgba(0,0,0,.22); }
 .library-nav button { display: grid; place-items: center; height: 43px; padding: 5px; border: 0; border-radius: 50%; background: transparent; transition: transform .25s ease, background .25s ease; }
 .library-nav button.selected { background: #fff; box-shadow: 0 3px 9px rgba(0,0,0,.18); }
 .library-nav button:active { transform: scale(.9); }

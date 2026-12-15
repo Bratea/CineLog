@@ -2,11 +2,22 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/favicon.png" />
-    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
     <meta name="theme-color" content="#101115" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>CineLog</title>
+    <script>
+      (() => {
+        try {
+          const mode = localStorage.getItem('cinelog-theme-mode')
+          const dark = mode === 'dark' || (mode !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          const theme = dark ? 'dark' : 'light'
+          document.documentElement.dataset.theme = theme
+          document.documentElement.style.colorScheme = theme
+        } catch {}
+      })()
+    </script>
   </head>
   <body>
     <div id="app"></div>
@@ -16,14 +27,24 @@
     </div>
     <script>
       (() => {
+        const cleanup = () => {
+          window.removeEventListener('error', showStartupError)
+          window.removeEventListener('unhandledrejection', showStartupError)
+          window.clearTimeout(timer)
+        }
         const showStartupError = () => {
           const error = document.getElementById('startup-error')
-          if (!error || document.querySelector('#app > *')) return
+          if (!error) return
+          if (document.querySelector('#app > *')) {
+            cleanup()
+            return
+          }
           error.hidden = false
         }
         window.addEventListener('error', showStartupError)
         window.addEventListener('unhandledrejection', showStartupError)
-        window.setTimeout(showStartupError, 8000)
+        const timer = window.setTimeout(showStartupError, 8000)
+        window.__cinelogMounted = cleanup
       })()
     </script>
     <script type="module" src="/src/main.ts"></script>

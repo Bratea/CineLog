@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { AnimatePresence, Motion } from 'motion-v'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+
+const graphemeSegmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl
+  ? new Intl.Segmenter('zh-CN', { granularity: 'grapheme' })
+  : null
 
 const props = withDefaults(defineProps<{
   texts?: string[]
@@ -22,7 +25,7 @@ const props = withDefaults(defineProps<{
   elementLevelClassName?: string
 }>(), {
   texts: () => [],
-  transition: () => ({ type: 'spring', damping: 28, stiffness: 360 }),
+  transition: () => ({}),
   initial: () => ({ y: '100%', opacity: 0 }),
   animate: () => ({ y: 0, opacity: 1 }),
   exit: () => ({ y: '-120%', opacity: 0 }),
@@ -41,36 +44,51 @@ const props = withDefaults(defineProps<{
 
 const currentTextIndex = ref(0)
 const renderKey = ref(0)
-let intervalId = null
+let intervalId: number | null = null
 
 const currentText = computed(() => props.texts[currentTextIndex.value] || '')
 
-function splitIntoCharacters(text) {
-  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
-    return [...new Intl.Segmenter('zh-CN', { granularity: 'grapheme' }).segment(text)].map(({ segment }) => segment)
+function splitIntoCharacters(text: string): string[] {
+  if (graphemeSegmenter) {
+    return Array.from(graphemeSegmenter.segment(text), ({ segment }) => segment)
   }
   return [...text]
 }
 
-const elements = computed(() => {
-  if (props.splitBy === 'lines') return currentText.value.split('\n').map((line, index, lines) => ({ characters: [line], needsSpace: index !== lines.length - 1 }))
-  const words = currentText.value.split(' ')
-  return words.map((word, index) => ({
-    characters: props.splitBy === 'words' ? [word] : splitIntoCharacters(word),
-    needsSpace: index !== words.length - 1,
-  }))
-})
-
-function getStaggerDelay(index, total) {
+function getStaggerDelay(index: number, total: number): number {
+  if (!props.staggerDuration) return 0
   if (props.staggerFrom === 'last') return (total - 1 - index) * props.staggerDuration
   if (props.staggerFrom === 'center') return Math.abs(Math.floor(total / 2) - index) * props.staggerDuration
-  if (props.staggerFrom === 'random') return Math.abs(Math.floor(Math.random() * total) - index) * props.staggerDuration
+  if (props.staggerFrom === 'random') return ((index * 7 + 3) % Math.max(1, total)) * props.staggerDuration
   if (typeof props.staggerFrom === 'number') return Math.abs(props.staggerFrom - index) * props.staggerDuration
   return index * props.staggerDuration
 }
 
+const elements = computed(() => {
+  const rawWords = props.splitBy === 'lines'
+    ? currentText.value.split('\n').map((line, index, lines) => ({
+        chars: [line],
+        needsSpace: index !== lines.length - 1,
+      }))
+    : currentText.value.split(' ').map((word, index, words) => ({
+        chars: props.splitBy === 'words' ? [word] : splitIntoCharacters(word),
+        needsSpace: index !== words.length - 1,
+      }))
+
+  const total = rawWords.reduce((sum, word) => sum + word.chars.length, 0)
+  let offset = 0
+  return rawWords.map((word) => {
+    const characters = word.chars.map((char) => {
+      const delay = getStaggerDelay(offset, total)
+      offset += 1
+      return { char, delayMs: Math.round(delay * 1000) }
+    })
+    return { characters, needsSpace: word.needsSpace }
+  })
+})
+
 function next() {
-  if (props.texts.length < 2) return
+  if (document.hidden || props.texts.length < 2) return
   const atEnd = currentTextIndex.value === props.texts.length - 1
   const nextIndex = atEnd ? (props.loop ? 0 : currentTextIndex.value) : currentTextIndex.value + 1
   if (nextIndex !== currentTextIndex.value) {
@@ -81,50 +99,88 @@ function next() {
 }
 
 function cleanupInterval() {
-  if (intervalId) clearInterval(intervalId)
-  intervalId = null
+  if (intervalId !== null) {
+    window.clearInterval(intervalId)
+    intervalId = null
+  }
 }
 
 function startInterval() {
   cleanupInterval()
-  if (props.auto && props.texts.length > 1) intervalId = setInterval(next, props.rotationInterval)
+  if (props.auto && props.texts.length > 1) {
+    intervalId = window.setInterval(next, props.rotationInterval)
+  }
 }
 
-watch(() => props.texts, () => {
-  currentTextIndex.value = 0
-  renderKey.value += 1
-  startInterval()
-}, { deep: true })
+watch(
+  () => props.texts.join('\u0000'),
+  (nextSignature, prevSignature) => {
+    if (nextSignature === prevSignature) return
+    currentTextIndex.value = 0
+    renderKey.value += 1
+    startInterval()
+  },
+)
 
 onMounted(startInterval)
 onUnmounted(cleanupInterval)
 </script>
 
 <template>
-  <Motion tag="span" :class="['rotating-text', mainClassName]" layout>
+  <span :class="['rotating-text', mainClassName]">
     <span class="sr-only">{{ currentText }}</span>
-    <AnimatePresence :mode="animatePresenceMode" :initial="animatePresenceInitial">
-      <Motion :key="renderKey" tag="span" class="rotating-text__line" aria-hidden="true" layout>
+    <Transition name="rotating-line" mode="out-in" :appear="animatePresenceInitial">
+      <span :key="renderKey" class="rotating-text__line" aria-hidden="true">
         <span v-for="(word, wordIndex) in elements" :key="wordIndex" :class="['rotating-text__word', splitLevelClassName]">
-          <Motion
-            v-for="(character, characterIndex) in word.characters"
-            :key="`${renderKey}-${characterIndex}`"
-            tag="span"
-            :initial="initial"
-            :animate="animate"
-            :exit="exit"
-            :transition="{
-              ...transition,
-              delay: getStaggerDelay(
-                elements.slice(0, wordIndex).reduce((sum, item) => sum + item.characters.length, 0) + characterIndex,
-                elements.reduce((sum, item) => sum + item.characters.length, 0),
-              ),
-            }"
+          <span
+            v-for="(item, characterIndex) in word.characters"
+            :key="characterIndex"
+            :style="{ '--char-delay': `${item.delayMs}ms` }"
             :class="['rotating-text__character', elementLevelClassName]"
-          >{{ character }}</Motion>
+          >{{ item.char }}</span>
           <span v-if="word.needsSpace">&nbsp;</span>
         </span>
-      </Motion>
-    </AnimatePresence>
-  </Motion>
+      </span>
+    </Transition>
+  </span>
 </template>
+
+<style scoped>
+.rotating-text__line {
+  display: inline-flex;
+  align-items: baseline;
+}
+.rotating-text__character {
+  display: inline-block;
+  animation: rotating-char-in 220ms steps(4, end) var(--char-delay, 0ms) both;
+}
+.rotating-line-enter-active {
+  transition: opacity 180ms ease;
+}
+.rotating-line-leave-active {
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+.rotating-line-leave-to {
+  opacity: 0;
+  transform: translate3d(0, -45%, 0);
+}
+@keyframes rotating-char-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 75%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rotating-text__character {
+    animation: none;
+  }
+  .rotating-line-enter-active,
+  .rotating-line-leave-active {
+    transition: none;
+  }
+}
+</style>
