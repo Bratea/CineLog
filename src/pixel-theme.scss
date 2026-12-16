@@ -45,6 +45,12 @@
   --px-radius-lg: 16px;
   --px-radius-sm: 9px;
 
+  /* Universal Safe-Area Tokens: Capacitor 8 Android SystemBars CSS vars + iOS/Web env() fallback */
+  --px-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --px-safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --px-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --px-safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+
   color: var(--px-ink);
   background: var(--px-shell);
 }
@@ -116,10 +122,24 @@ html[data-theme='dark'] {
     background-color: var(--px-bg) !important;
   }
   .phone {
+    width: 100% !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    max-height: 100dvh !important;
     border: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
   }
+  .bottom-nav,
+  .library-nav {
+    bottom: max(18px, calc(var(--px-safe-bottom) + 12px)) !important;
+  }
+}
+.native-app .add-dock {
+  left: max(18px, calc(var(--px-safe-left) + 16px)) !important;
+}
+.native-app .nav-island {
+  right: max(18px, calc(var(--px-safe-right) + 16px)) !important;
 }
 
 .ambient-orb {
@@ -735,7 +755,7 @@ h1, h2, h3 {
   contain: layout style;
 }
 .native-app .personal-settings {
-  padding: 0 max(18px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)) !important;
+  padding: 0 max(18px, var(--px-safe-right)) max(26px, calc(var(--px-safe-bottom) + 16px)) max(18px, var(--px-safe-left)) !important;
 }
 
 .settings-header {
@@ -743,12 +763,12 @@ h1, h2, h3 {
   z-index: 22 !important;
   top: 0 !important;
   margin: 0 -18px 12px !important;
-  padding: 26px 18px 12px !important;
+  padding: max(26px, calc(var(--px-safe-top) + 12px)) 18px 12px !important;
   background: var(--px-bg) !important;
   border-bottom: 2px dashed var(--px-border-soft) !important;
 }
 .native-app .settings-header {
-  padding-top: max(24px, calc(env(safe-area-inset-top) + 12px)) !important;
+  padding-top: max(26px, calc(var(--px-safe-top) + 14px)) !important;
 }
 .settings-header + .profile-card {
   margin-top: 4px !important;
@@ -2049,7 +2069,7 @@ html[data-theme='dark'] .preview-save-backdrop .tmdb-detail-modal .tmdb-overview
 /* ---------- Cozy Creamy Pixel Christmas Atmosphere (100% GPU) ---------- */
 .xmas-overlay {
   position: absolute;
-  z-index: 26;
+  z-index: 6;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
@@ -2059,7 +2079,7 @@ html[data-theme='dark'] .preview-save-backdrop .tmdb-detail-modal .tmdb-overview
 /* Top Pixel Fairy Lights Garland */
 .xmas-garland {
   position: absolute;
-  top: 0;
+  top: var(--px-safe-top);
   right: 12px;
   left: 12px;
   display: flex;
@@ -3273,7 +3293,7 @@ html[data-theme='dark'] .record-query-hero small {
   display: flex;
   flex-direction: column;
   gap: 9px;
-  padding: 30px 16px 96px !important;
+  padding: max(30px, calc(var(--px-safe-top) + 22px)) max(16px, var(--px-safe-right)) max(98px, calc(var(--px-safe-bottom) + 92px)) max(16px, var(--px-safe-left)) !important;
   overflow-y: auto !important;
   overflow-x: hidden !important;
   scrollbar-width: none;
@@ -3934,7 +3954,17 @@ html[data-theme='dark'] .htb-watched-pill {
 
 /* ---------- Library Plan 3: Slim Side Ruler Rail + Color-Coded Status Rows ---------- */
 .library-surface {
-  padding: 36px 14px 92px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding: max(34px, calc(var(--px-safe-top) + 22px)) max(14px, var(--px-safe-right)) 0 max(14px, var(--px-safe-left)) !important;
+}
+.library-surface .library-timeline {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+}
+.library-surface .library-list {
+  padding-bottom: max(106px, calc(var(--px-safe-bottom) + 98px)) !important;
 }
 .library-header-right {
   display: flex;
@@ -5838,7 +5868,8 @@ html[data-theme='dark'] .px-bg-item {
   transform: rotate(90deg) scale(1.08);
 }
 .add-sheet.expanded {
-  padding-top: 22px !important;
+  padding-top: max(22px, calc(var(--px-safe-top) + 14px)) !important;
+  padding-bottom: max(22px, calc(var(--px-safe-bottom) + 16px)) !important;
 }
 /* Prevent style.scss :nth-child stagger from re-triggering & double-flickering
    children when top dropdown trays or search states toggle inside .add-sheet */
@@ -5850,6 +5881,19 @@ html[data-theme='dark'] .px-bg-item {
 .category-sheet {
   height: auto !important;
   max-height: min(74%, 580px) !important;
+  padding-bottom: max(16px, calc(var(--px-safe-bottom) + 14px)) !important;
+}
+@media (max-width: 380px) {
+  .htb-bento-card {
+    padding: 10px 8px 7px;
+  }
+  .htb-gacha-go {
+    padding: 0 5px;
+    font-size: 8px;
+  }
+  .htb-bento-card__sub {
+    font-size: 8px;
+  }
 }
 .category-sheet .category-done {
   bottom: 0 !important;

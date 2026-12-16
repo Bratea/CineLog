@@ -289,7 +289,7 @@ const watchedCelebrationKey = ref(0)
 const quickViewMovie = ref<Movie | null>(null)
 const gachaDrawOpen = ref(false)
 const cachedUpdate = loadCachedUpdateInfo()
-const appCurrentVersion = ref(cachedUpdate?.currentVersion || '2.2.0')
+const appCurrentVersion = ref(cachedUpdate?.currentVersion || '2.2.1')
 const appUpdateInfo = ref<AppUpdateInfo | null>(cachedUpdate)
 const appUpdateOpen = ref(false)
 const appUpdateChecking = ref(false)
@@ -2129,7 +2129,7 @@ function navigateDetail(direction) {
       @pointercancel.capture="cancelEdgeBackGesture"
       @click.capture="handlePhoneClick"
     >
-      <ChristmasDecor v-if="christmasMode" :show-snow="currentPage === 'home' && !addOpen && !watchedCelebrationMovie" />
+      <ChristmasDecor v-if="christmasMode && (currentPage === 'home' || currentPage === 'library') && !addOpen" :show-snow="currentPage === 'home' && !categoryOpen && !watchedCelebrationMovie && !quickViewMovie && !gachaDrawOpen && !appUpdateOpen" />
       <div class="ambient-orb ambient-orb--one" aria-hidden="true"></div>
       <div class="ambient-orb ambient-orb--two" aria-hidden="true"></div>
 

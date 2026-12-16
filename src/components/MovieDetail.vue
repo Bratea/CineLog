@@ -675,14 +675,14 @@ onBeforeUnmount(() => {
     <DatePickerDialog v-if="editOpen || recordDatePickerOpen" v-model="draftDate" v-model:open="recordDatePickerOpen" title="选择观看日期" />
 
     <footer class="detail-dock">
-      <button v-if="!previewMode" class="detail-neighbour detail-neighbour--previous" aria-label="上一部" @click="switchMovie(-1)"><ChevronLeft :size="15" /><span>上一个</span></button>
-      <button v-if="!previewMode" class="edit-dock" aria-label="编辑我的记录" @click="openRecordEditor"><Pencil :size="24" /></button>
-      <button v-if="!previewMode" class="detail-neighbour detail-neighbour--next" aria-label="下一部" @click="switchMovie(1)"><span>下一个</span><ChevronRight :size="15" /></button>
-      <div class="watch-island">
-        <button class="watch-toggle" :class="{ watched: movie.watched && !previewMode, preview: previewMode }" :aria-label="previewMode ? '当前未保存，点击添加' : `当前${movie.watched ? '已观看' : '未观看'}，点击切换`" @click="previewMode ? emit('request-save') : toggleWatched()">
-          <Check v-if="movie.watched && !previewMode" :size="13" /><span>{{ previewMode ? '未保存' : movie.watched ? '已观看' : '未观看' }}</span>
-        </button>
+      <button v-if="!previewMode" class="edit-dock" aria-label="编辑我的记录" @click="openRecordEditor"><Pencil :size="20" /></button>
+      <div v-if="!previewMode" class="detail-pager" role="group" aria-label="切换影片">
+        <button type="button" class="detail-neighbour detail-neighbour--previous" aria-label="上一部" @click="switchMovie(-1)"><ChevronLeft :size="15" /><span>上一部</span></button>
+        <button type="button" class="detail-neighbour detail-neighbour--next" aria-label="下一部" @click="switchMovie(1)"><span>下一部</span><ChevronRight :size="15" /></button>
       </div>
+      <button class="watch-toggle" :class="{ watched: movie.watched && !previewMode, preview: previewMode }" :aria-label="previewMode ? '当前未保存，点击添加' : `当前${movie.watched ? '已观看' : '未观看'}，点击切换`" @click="previewMode ? emit('request-save') : toggleWatched()">
+        <Check v-if="movie.watched && !previewMode" :size="14" /><span>{{ previewMode ? '未保存' : movie.watched ? '已观看' : '未观看' }}</span>
+      </button>
     </footer>
     <ImageViewer v-if="viewerImage" v-bind="viewerImage" @close="viewerImage = null" />
     <PersonDetailModal v-if="selectedPerson" :person="selectedPerson" :image-src="imageUrl(selectedPerson.profile_path, 'w342')" @close="selectedPerson = null" @preview="previewMovie" />
@@ -731,7 +731,7 @@ onBeforeUnmount(() => {
 
 .detail-backdrop { --scroll:0; position:absolute; inset:0 auto auto 0; width:100%; height:100%; contain:strict; background-size:cover; background-position:center 20%; opacity:1; transform:scale(calc(1.045 + var(--scroll) * .055)) translate3d(0,calc(var(--scroll) * -10px),0); transform-origin:50% 0; will-change:transform; backface-visibility:hidden; animation:backdrop-open .42s cubic-bezier(.16,1,.3,1) both; }
 .detail-backdrop::before { content:''; position:absolute; z-index:1; inset:54% 0 0; background:var(--screen); transform:scaleY(calc(1 - var(--scroll))); transform-origin:50% 100%; pointer-events:none; }
-.detail-backdrop::after { content:''; position:absolute; z-index:2; inset:0; background:linear-gradient(180deg,transparent 0 38%,rgba(14,13,28,.24) 60%,rgba(14,13,28,.76) 84%,var(--screen) 100%); opacity:calc(1 - var(--scroll) * .42); pointer-events:none; }
+.detail-backdrop::after { content:''; position:absolute; z-index:2; inset:0; background:linear-gradient(180deg,rgba(14,13,28,.42) 0%,transparent 18%,rgba(14,13,28,.34) 48%,rgba(14,13,28,.86) 78%,var(--screen) 100%); opacity:calc(1 - var(--scroll) * .35); pointer-events:none; }
 
 .detail-backdrop,.detail-topbar,.detail-scroll { translate:var(--swipe-x) 0; }
 .movie-detail.is-swipe-dragging :is(.detail-backdrop,.detail-topbar,.detail-scroll) { transition:none; will-change:translate; }
@@ -744,8 +744,9 @@ onBeforeUnmount(() => {
 .movie-detail.motion-medium.is-switching :is(.detail-backdrop,.detail-topbar,.detail-scroll) { opacity:.86; }
 .movie-detail.motion-low.is-switching :is(.detail-backdrop,.detail-topbar,.detail-scroll) { opacity:.94; }
 
-.detail-topbar { position:absolute; z-index:5; top:max(36px,calc(env(safe-area-inset-top) + 12px)); right:18px; left:18px; display:flex; align-items:center; justify-content:space-between; isolation:isolate; }
-.detail-topbar:has(.detail-fixed-title)::before { content:''; position:absolute; z-index:-1; inset:-52px -18px -22px; background:linear-gradient(180deg,rgba(14,13,28,.96) 0%,rgba(14,13,28,.84) 56%,rgba(14,13,28,.34) 84%,transparent 100%); pointer-events:none; }
+.detail-topbar { position:absolute; z-index:8; top:max(22px,calc(var(--px-safe-top, env(safe-area-inset-top, 0px)) + 12px)); right:16px; left:16px; display:flex; align-items:center; justify-content:space-between; isolation:isolate; }
+.detail-topbar::before { content:''; position:absolute; z-index:-1; inset:-60px -16px -18px; background:linear-gradient(180deg,rgba(14,13,28,.72) 0%,rgba(14,13,28,.26) 62%,transparent 100%); pointer-events:none; transition:background .2s ease; }
+.detail-topbar:has(.detail-fixed-title)::before { inset:-60px -16px -26px; background:linear-gradient(180deg,#100f1d 0%,rgba(16,15,29,.98) 60%,rgba(16,15,29,.78) 82%,transparent 100%); }
 .detail-topbar button { display:grid; place-items:center; width:42px; height:42px; padding:0; color:#1b152d; border:2px solid #f0e3c3; border-radius:10px; background:#ffd44d; box-shadow:inset 0 2px 0 rgba(255,255,255,.5),3px 3px 0 #07060f; }
 .detail-topbar button.active { color:#260d12; border-color:#f0e3c3; background:#ff7a6e; }
 .detail-topbar button:active { transform:translate3d(2px,2px,0) !important; box-shadow:1px 1px 0 #07060f; }
@@ -753,7 +754,7 @@ onBeforeUnmount(() => {
 .detail-fixed-title strong { overflow:hidden; color:#faf2df; font-size:10px; font-weight:900; text-overflow:ellipsis; white-space:nowrap; }
 .detail-fixed-title small { margin-top:2px; color:#c2b9d6; font-size:6px; }
 
-.detail-scroll { position:absolute; inset:0; padding:0 18px 144px; overflow-y:auto; scrollbar-width:none; overscroll-behavior:contain; contain:layout style; }
+.detail-scroll { position:absolute; inset:0; padding:0 16px max(108px,calc(var(--px-safe-bottom, env(safe-area-inset-bottom, 0px)) + 98px)); overflow-y:auto; scrollbar-width:none; overscroll-behavior:contain; contain:layout style; }
 .detail-scroll::-webkit-scrollbar { display:none; }
 .detail-hero-copy { display:flex; min-height:min(460px, 60vh); flex-direction:column; justify-content:end; padding:92px 3px 24px; animation:detail-copy-in .58s cubic-bezier(.16,1,.3,1) .14s both; }
 .detail-cover-card { width:106px; aspect-ratio:2/3; margin:0 0 14px; padding:0; overflow:hidden; cursor:zoom-in; border:2.5px solid #f0e3c3; border-radius:10px; background:#1c1b33; box-shadow:4px 4px 0 #07060f; animation:title-rise .42s cubic-bezier(.22,1.22,.36,1) .04s both; }
@@ -762,12 +763,12 @@ onBeforeUnmount(() => {
 .detail-title-row { display:flex; align-items:end; justify-content:space-between; gap:12px; }
 .detail-title-row h1 { min-width:0; max-width:350px; margin:0; color:#fff9ec; font-size:28px; font-weight:900; line-height:1.16; letter-spacing:-.035em; text-shadow:3px 3px 0 #07060f; animation:title-rise .46s cubic-bezier(.22,1.22,.36,1) .08s both; }
 .release-chip { display:flex; align-items:center; flex:0 0 auto; gap:4px; max-width:118px; padding:5px 9px; color:#1b152d; border:2px solid #f0e3c3; border-radius:8px; background:#72f2b5; box-shadow:2px 2px 0 #07060f; font-size:8px; font-weight:900; white-space:nowrap; animation:title-rise .46s cubic-bezier(.22,1.22,.36,1) .14s both; }
-.detail-meta { display:flex; align-items:center; gap:9px; margin-top:15px; color:rgba(255,247,239,.68); font-size:9px; animation:title-rise .54s cubic-bezier(.16,1,.3,1) .18s both; }
-.detail-meta i { width:3px; height:3px; border-radius:50%; background:rgba(255,255,255,.45); }
+.detail-meta { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin-top:12px; color:rgba(255,249,236,.92); font-size:9.5px; font-weight:700; text-shadow:0 1px 4px rgba(7,6,15,.95); animation:title-rise .54s cubic-bezier(.16,1,.3,1) .18s both; }
+.detail-meta i { width:3px; height:3px; border-radius:50%; background:rgba(255,249,236,.65); }
 
-.detail-content { display:grid; gap:18px; padding-bottom:28px; }
+.detail-content { display:grid; gap:16px; padding-bottom:18px; }
 .detail-end { justify-self:center; padding:5px 13px; border:1.5px solid rgba(240,227,195,.36); border-radius:999px; background:rgba(18,16,34,.82); color:rgba(250,242,223,.9); font-size:9px; font-weight:800; letter-spacing:.04em; }
-.detail-tagline { margin:0 4px 2px; color:var(--accent); font:13px/1.6 Georgia,'Songti SC',serif; }
+.detail-tagline { margin:0 4px 2px; color:var(--accent); font:700 13px/1.6 Georgia,'Songti SC',serif; text-shadow:0 1px 5px rgba(7,6,15,.96); }
 .detail-load-state { display:flex; align-items:center; gap:7px; padding:10px 12px; color:rgba(247,241,232,.66); border:1px solid rgba(255,255,255,.08); border-radius:13px; background:rgba(255,255,255,.04); font-size:9px; }
 .detail-load-state svg { color:var(--accent); animation:loading-spin .9s linear infinite; }
 .detail-load-state.is-error { color:#e7a69a; border-color:rgba(231,166,154,.16); }
@@ -895,25 +896,24 @@ onBeforeUnmount(() => {
 .collection-parts strong { margin-top:6px; color:rgba(255,255,255,.78); font-size:7px; }
 .collection-parts span { margin-top:2px; color:var(--accent); font-size:6px; }
 
-.detail-dock { position:absolute; z-index:6; right:0; bottom:22px; left:0; height:60px; pointer-events:none; }
+.detail-dock { position:absolute; z-index:8; right:0; bottom:max(18px,calc(var(--px-safe-bottom, env(safe-area-inset-bottom, 0px)) + 12px)); left:0; display:flex; align-items:center; justify-content:space-between; gap:8px; height:52px; padding:0 16px; pointer-events:none; isolation:isolate; }
+.detail-dock::before { content:''; position:absolute; z-index:-1; inset:-28px 0 -32px; background:linear-gradient(0deg,#100f1d 0%,rgba(16,15,29,.92) 48%,rgba(16,15,29,.52) 76%,transparent 100%); pointer-events:none; }
 .detail-dock button { pointer-events:auto; }
-.edit-dock { position:absolute; top:3px; left:16px; display:grid; place-items:center; width:56px; height:52px; padding:0; overflow:hidden; color:#1b152d; border:2px solid #f0e3c3; border-radius:12px; background:#ffd44d; box-shadow:inset 0 2px 0 rgba(255,255,255,.55),4px 4px 0 #07060f; transition:transform 110ms cubic-bezier(.22,1,.36,1); }
+.edit-dock { flex:0 0 auto; display:grid; place-items:center; width:48px; height:48px; padding:0; overflow:hidden; color:#1b152d; border:2px solid #f0e3c3; border-radius:12px; background:#ffd44d; box-shadow:inset 0 2px 0 rgba(255,255,255,.55),3px 3px 0 #07060f; transition:transform 110ms cubic-bezier(.22,1,.36,1); }
 .edit-dock::before { display:none; }
 .edit-dock:hover { transform:translate3d(-1px,-1px,0); }
 .edit-dock:active { transform:translate3d(2px,2px,0) !important; }
-.watch-island { position:absolute; top:0; right:18px; display:grid; align-items:center; width:122px; height:56px; padding:4px; box-sizing:border-box; border:2px solid rgba(240,227,195,.9); border-radius:12px; background:rgba(24,22,42,.76); box-shadow:4px 4px 0 rgba(7,6,15,.78); pointer-events:auto; }
-.watch-toggle { display:flex; align-items:center; justify-content:center; gap:5px; width:100%; height:44px; padding:0; color:#faf2df; border:2px solid #f0e3c3; border-radius:8px; background:#2b2949; font-size:9px; font-weight:900; transition:transform 110ms cubic-bezier(.22,1,.36,1),background-color .16s ease; }
-.watch-toggle:not(.watched) { color:#1b152d; border-color:#f0e3c3; background:#ffd44d; box-shadow:inset 0 2px 0 rgba(255,255,255,.5); }
-.watch-toggle:not(.watched)::before { content:''; width:6px; height:6px; border:2px solid #1b152d; border-radius:2px; }
-.watch-toggle.watched { color:#12291e; border-color:#f0e3c3; background:#72f2b5; box-shadow:inset 0 2px 0 rgba(255,255,255,.5); }
-.watch-toggle:active { transform:translate3d(2px,2px,0) !important; }
-.detail-neighbour { position:absolute; display:flex; align-items:center; gap:3px; height:30px; padding:0 9px; color:#faf2df; border:2px solid rgba(240,227,195,.88); border-radius:8px; background:rgba(28,26,48,.74); box-shadow:2px 2px 0 rgba(7,6,15,.78); font-size:7px; font-weight:900; pointer-events:auto; }
-.detail-neighbour--previous { bottom:64px; left:16px; }
-.detail-neighbour--next { right:18px; bottom:64px; }
+.detail-pager { display:inline-flex; align-items:center; gap:6px; pointer-events:auto; }
+.detail-neighbour { display:inline-flex; align-items:center; justify-content:center; gap:2px; height:40px; padding:0 9px; color:#faf2df; border:2px solid rgba(240,227,195,.85); border-radius:10px; background:rgba(28,26,48,.92); box-shadow:inset 0 1.5px 0 rgba(255,249,236,.12),3px 3px 0 #07060f; font-size:8.5px; font-weight:900; white-space:nowrap; pointer-events:auto; }
 .detail-neighbour:active { transform:translate3d(2px,2px,0) !important; }
+.watch-toggle { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; gap:5px; min-width:108px; height:48px; padding:0 14px; color:#faf2df; border:2px solid #f0e3c3; border-radius:12px; background:#2b2949; box-shadow:inset 0 2px 0 rgba(255,255,255,.5),3px 3px 0 #07060f; font-size:10px; font-weight:900; white-space:nowrap; transition:transform 110ms cubic-bezier(.22,1,.36,1),background-color .16s ease; }
+.watch-toggle:not(.watched) { color:#1b152d; border-color:#f0e3c3; background:#ffd44d; }
+.watch-toggle:not(.watched)::before { content:''; width:6px; height:6px; border:2px solid #1b152d; border-radius:2px; }
+.watch-toggle.watched { color:#12291e; border-color:#f0e3c3; background:#72f2b5; }
+.watch-toggle:active { transform:translate3d(2px,2px,0) !important; }
 .movie-detail.is-preview .detail-topbar { justify-content:flex-start; }
-.movie-detail.is-preview .watch-island { width:108px; }
-.movie-detail.is-preview .watch-toggle.preview { color:#171a19; border-color:var(--accent); background:var(--accent); box-shadow:0 8px 20px color-mix(in srgb,var(--accent) 28%,rgba(0,0,0,.26)); }
+.movie-detail.is-preview .detail-dock { justify-content:flex-end; }
+.movie-detail.is-preview .watch-toggle.preview { color:#171a19; border-color:var(--accent); background:var(--accent); }
 .movie-detail.is-preview .watch-toggle.preview::before { border-color:#171a19; box-shadow:none; }
 
 .record-panel { cursor:pointer; }
@@ -1027,10 +1027,10 @@ onBeforeUnmount(() => {
   .detail-meta{margin-top:9px}
   .detail-content{gap:12px}
   .detail-panel{padding:14px;border-radius:17px}
-  .detail-dock{right:max(0px,env(safe-area-inset-right));bottom:max(7px,env(safe-area-inset-bottom));left:max(0px,env(safe-area-inset-left));height:52px}
-  .edit-dock{height:48px}
-  .watch-island{right:10px;height:50px}
-  .watch-toggle{height:38px}
+  .detail-dock{right:max(0px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));left:max(0px,env(safe-area-inset-left));height:48px}
+  .edit-dock{width:44px;height:44px}
+  .detail-neighbour{height:36px;padding:0 8px}
+  .watch-toggle{height:44px;min-width:96px}
 }
 @media(prefers-reduced-motion:reduce){.movie-detail,.detail-backdrop,.detail-hero-copy,.detail-cover-card,.detail-load-state svg,.star-burst svg,.record-editor-sheet{animation:none}.detail-backdrop{transition:none}.reveal-section{opacity:1;transform:none;transition:none}}
 </style>
