@@ -13,6 +13,7 @@ import {
   LoaderCircle,
   Pencil,
   Play,
+  RefreshCw,
   Star,
   Tag,
   UserRound,
@@ -32,7 +33,7 @@ const props = defineProps({
   previewMode: { type: Boolean, default: false },
   layoutOrder: { type: Array, default: () => ['tagline', 'score', 'trailer', 'facts', 'synopsis', 'people', 'record', 'info', 'production', 'releases', 'videos', 'posters', 'collection', 'stills'] },
 })
-const emit = defineEmits(['back', 'navigate', 'update-watched', 'update-record', 'request-person', 'preview-movie', 'request-save'])
+const emit = defineEmits(['back', 'navigate', 'update-watched', 'update-record', 'request-person', 'preview-movie', 'request-save', 'refresh-detail'])
 const allowPageSwipe = computed(() => !props.previewMode && !Capacitor.isNativePlatform())
 
 const liked = ref(false)
@@ -80,8 +81,25 @@ let suppressClickUntil = 0
 
 const imageUrl = (path: string | null | undefined, size = 'w1280') => {
   if (!path) return ''
-  return path.startsWith('http') ? path : `${props.imageBase.replace(/\/$/, '')}/${size}${path}`
+  const raw = String(path).trim()
+  if (!raw) return ''
+  if (raw.startsWith('data:')) return raw
+  if (raw.startsWith('//')) return `https:${raw}`
+  if (raw.startsWith('http://')) return `https://${raw.slice(7)}`
+  if (raw.startsWith('https://')) return raw
+  return `${props.imageBase.replace(/\/$/, '')}/${size}${raw}`
 }
+
+const sourceMeta = computed(() => {
+  const src = String(props.movie.source || '')
+  const id = String(props.movie.id || '')
+  if (src === 'douban' || id.startsWith('douban-')) return { name: '豆瓣电影', scoreLabel: '豆瓣评分', fileTag: 'DOUBAN FILE' }
+  if (src === 'maoyan' || id.startsWith('maoyan-')) return { name: '猫眼电影', scoreLabel: '猫眼评分', fileTag: 'MAOYAN FILE' }
+  if (src === 'bangumi' || id.startsWith('bgm-')) return { name: 'Bangumi 番组', scoreLabel: 'Bangumi 评分', fileTag: 'BANGUMI FILE' }
+  if (src === 'omdb' || id.startsWith('omdb-')) return { name: 'OMDb · IMDb', scoreLabel: 'IMDb 评分', fileTag: 'IMDB FILE' }
+  if (src === 'tmdb' || id.startsWith('tmdb-') || props.movie.tmdbId) return { name: 'TMDB', scoreLabel: 'TMDB 评分', fileTag: 'TMDB FILE' }
+  return { name: '本地记录', scoreLabel: '综合评分', fileTag: 'CINELOG FILE' }
+})
 
 const posterStyle = computed(() => {
   const path = props.movie.backdropUrl || props.movie.posterUrl || props.movie.backdrop_path || props.movie.poster_path
@@ -510,15 +528,16 @@ onBeforeUnmount(() => {
         <p v-if="!previewMode && movie.tagline && isModuleVisible('tagline')" class="detail-tagline detail-module" :style="{ order: moduleOrder('tagline') }">“{{ movie.tagline }}”</p>
 
         <div v-if="movie.detailState === 'loading'" class="detail-load-state">
-          <LoaderCircle :size="15" /><span>{{ previewMode ? '正在加载轻量预览…' : '正在补全 TMDB 影片资料…' }}</span>
+          <LoaderCircle :size="15" /><span>{{ previewMode ? '正在加载轻量预览…' : '正在从国内数据源补全完整影片资料…' }}</span>
         </div>
         <div v-else-if="movie.detailState === 'error'" class="detail-load-state is-error">
           <span>{{ movie.detailError }}</span>
+          <button v-if="!previewMode" type="button" class="detail-retry-btn" @click="emit('refresh-detail', movie)"><RefreshCw :size="11" />重试</button>
         </div>
 
         <section v-if="isModuleShown('score') || isModuleShown('trailer')" class="score-actions detail-module reveal-section" :class="{ 'is-single': !isModuleShown('score') || !isModuleShown('trailer') }" :style="{ order: Math.min(moduleOrder('score'), moduleOrder('trailer')) }" aria-label="评分与预告片">
           <div v-if="isModuleShown('score')" class="tmdb-score-card">
-            <span>TMDB 评分</span>
+            <span>{{ sourceMeta.scoreLabel }}</span>
             <div><strong>{{ tmdbScore ?? '—' }}</strong><small>/10</small></div>
             <p><Star :size="13" fill="currentColor" />{{ voteLabel }}</p>
           </div>
@@ -535,7 +554,7 @@ onBeforeUnmount(() => {
 
         <section v-if="isModuleShown('synopsis')" class="detail-panel synopsis-panel detail-module reveal-section" :style="{ order: moduleOrder('synopsis') }">
           <h2>剧情简介</h2>
-          <p :class="{ expanded: overviewExpanded }">{{ movie.overview || '暂无剧情简介。TMDB 详情加载完成后会在这里展示影片介绍。' }}</p>
+          <p :class="{ expanded: overviewExpanded }">{{ movie.overview || '暂无剧情简介，可点击下方「补全资料」自动匹配完整介绍。' }}</p>
           <button v-if="canExpandOverview" class="text-action" @click="overviewExpanded = !overviewExpanded">
             {{ overviewExpanded ? '收起' : '展开' }}<ChevronDown :size="14" :class="{ rotated: overviewExpanded }" />
           </button>
@@ -565,7 +584,7 @@ onBeforeUnmount(() => {
         </section>
 
         <section v-if="isModuleShown('info') && (movie.filmInfo || movie.keywords?.length)" class="detail-panel extra-panel detail-module reveal-section" :style="{ order: moduleOrder('info') }">
-          <div class="section-heading"><h2>影片资料</h2><small>TMDB FILE</small></div>
+          <div class="section-heading"><h2>影片资料</h2><small>{{ sourceMeta.fileTag }}</small></div>
           <div class="film-info-grid">
             <div><span>原始语言</span><strong>{{ movie.filmInfo?.originalLanguage?.toUpperCase() || '—' }}</strong></div>
             <div><span>制作国家</span><strong>{{ movie.filmInfo?.countries?.join('、') || '—' }}</strong></div>
@@ -628,7 +647,19 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <div class="detail-end" style="order: 99">{{ previewMode ? '轻量预览 · 保存后查看完整资料' : '影片资料由 TMDB 提供' }}</div>
+        <div class="detail-end-bar" style="order: 99">
+          <span class="detail-end">{{ previewMode ? '轻量预览 · 保存后查看完整资料' : `影片资料由 ${sourceMeta.name} 提供` }}</span>
+          <button
+            v-if="!previewMode"
+            type="button"
+            class="detail-refresh-btn"
+            :disabled="movie.detailState === 'loading'"
+            @click="emit('refresh-detail', movie)"
+          >
+            <RefreshCw :size="11" :class="{ 'is-spinning': movie.detailState === 'loading' }" />
+            <span>{{ movie.detailState === 'loading' ? '补全中…' : '补全 / 刷新资料' }}</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -767,7 +798,12 @@ onBeforeUnmount(() => {
 .detail-meta i { width:3px; height:3px; border-radius:50%; background:rgba(255,249,236,.65); }
 
 .detail-content { display:grid; gap:16px; padding-bottom:18px; }
+.detail-end-bar { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; }
 .detail-end { justify-self:center; padding:5px 13px; border:1.5px solid rgba(240,227,195,.36); border-radius:999px; background:rgba(18,16,34,.82); color:rgba(250,242,223,.9); font-size:9px; font-weight:800; letter-spacing:.04em; }
+.detail-refresh-btn,.detail-retry-btn { display:inline-flex; align-items:center; gap:4px; padding:5px 11px; border:1.5px solid rgba(255,212,77,.78); border-radius:999px; background:rgba(34,30,58,.9); color:#ffd859; font-size:9px; font-weight:900; cursor:pointer; }
+.detail-refresh-btn:disabled { opacity:.6; }
+.detail-refresh-btn svg.is-spinning { animation:loading-spin .9s linear infinite; }
+.detail-retry-btn { margin-left:auto; flex:none; }
 .detail-tagline { margin:0 4px 2px; color:var(--accent); font:700 13px/1.6 Georgia,'Songti SC',serif; text-shadow:0 1px 5px rgba(7,6,15,.96); }
 .detail-load-state { display:flex; align-items:center; gap:7px; padding:10px 12px; color:rgba(247,241,232,.66); border:1px solid rgba(255,255,255,.08); border-radius:13px; background:rgba(255,255,255,.04); font-size:9px; }
 .detail-load-state svg { color:var(--accent); animation:loading-spin .9s linear infinite; }
@@ -862,7 +898,7 @@ onBeforeUnmount(() => {
 .company-rail,.poster-rail,.collection-parts { display:flex; gap:9px; overflow-x:auto; margin-top:14px; padding-bottom:5px; scrollbar-width:none; overscroll-behavior-inline:contain; touch-action:pan-x; }
 .company-rail::-webkit-scrollbar,.poster-rail::-webkit-scrollbar,.collection-parts::-webkit-scrollbar { display:none; }
 .company-rail article { flex:0 0 82px; min-width:0; }
-.company-rail img,.company-rail article>div { display:grid; place-items:center; width:82px; height:48px; object-fit:contain; padding:7px; box-sizing:border-box; color:var(--accent); border-radius:11px; background:rgba(255,255,255,.88); }
+.company-rail img,.company-rail article>div { display:grid; place-items:center; width:82px; height:48px; object-fit:contain; padding:7px; box-sizing:border-box; color:#1b152d; border:1.5px solid rgba(240,227,195,.75); border-radius:11px; background:rgba(255,252,240,.92); font-size:15px; font-weight:900; }
 .company-rail strong,.company-rail span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .company-rail strong { margin-top:6px; color:rgba(255,255,255,.78); font-size:7px; }
 .company-rail span { margin-top:2px; color:rgba(255,255,255,.34); font-size:6px; }

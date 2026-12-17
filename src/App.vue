@@ -31,8 +31,10 @@ import {
   DEFAULT_TMDB_API_BASE,
   DEFAULT_TMDB_IMAGE_BASE,
   MEDIA_SOURCES,
+  enrichMovieByTitle,
   fetchBangumiDetails,
   fetchDoubanDetails,
+  fetchMaoyanDetails,
   fetchOmdbDetails,
   normalizeSourceOrder,
   searchMediaAuto,
@@ -225,7 +227,7 @@ const tmdbApiBase = ref(localStorage.getItem('movie-tmdb-api-base') || TMDB_API_
 const tmdbImageBase = ref(localStorage.getItem('movie-tmdb-image-base') || TMDB_IMAGE_BASE)
 const omdbApiKey = ref(localStorage.getItem('movie-omdb-key') || '')
 const doubanProxyBase = ref(localStorage.getItem('movie-douban-proxy-base') || '')
-const SOURCE_ORDER_STORAGE_KEY = 'cinelog-source-order'
+const SOURCE_ORDER_STORAGE_KEY = 'cinelog-source-order-v2'
 function loadSourceOrder(): MediaSourceId[] {
   try {
     const raw = localStorage.getItem(SOURCE_ORDER_STORAGE_KEY)
@@ -242,12 +244,12 @@ const isCustomSourceOrder = computed(() => sourceOrder.value.some((id, idx) => i
 const sourceOrderSummary = computed(() => orderedMediaSources.value.map((item) => item.shortLabel).join(' → '))
 const storedSearchSource = localStorage.getItem('cinelog-search-source') as SearchSourceMode | null
 const defaultSearchSource = ref<SearchSourceMode>(
-  storedSearchSource && ['auto', 'bangumi', 'tmdb', 'omdb', 'douban'].includes(storedSearchSource)
+  storedSearchSource && ['auto', 'douban', 'maoyan', 'bangumi', 'tmdb', 'omdb'].includes(storedSearchSource)
     ? storedSearchSource
     : 'auto',
 )
 const activeSearchSource = ref<SearchSourceMode>(defaultSearchSource.value)
-const resolvedSearchSource = ref<MediaSourceId>(sourceOrder.value[0] || 'bangumi')
+const resolvedSearchSource = ref<MediaSourceId>(sourceOrder.value[0] || 'douban')
 const SEARCH_SOURCE_OPTIONS = computed<Array<{ id: SearchSourceMode; shortLabel: string; label: string; badge: string; description: string }>>(() => [
   { id: 'auto', label: '自动选择', shortLabel: '自动', badge: '依次尝试', description: `按「数据源设置」从上到下自动检索（${sourceOrderSummary.value}）` },
   ...orderedMediaSources.value,
@@ -268,10 +270,11 @@ const activeSourceNeedsKey = computed(() => {
   return false
 })
 const searchPlaceholder = computed(() => ({
-  auto: `自动顺序搜索（${sourceOrderSummary.value}）`,
+  auto: `免 VPN 自动搜索（${sourceOrderSummary.value}）`,
+  douban: '免 VPN 搜片名或贴豆瓣链接，例如：流浪地球',
+  maoyan: '免 VPN 极速搜院线大片，例如：沙丘2',
   bangumi: '免 Key 直连搜索动漫/电影，例如：千与千寻',
-  tmdb: '输入电影名称，例如：流浪地球',
-  douban: '输入片名或直接粘贴豆瓣电影链接',
+  tmdb: '输入电影名称（需密钥/代理），例如：花样年华',
   omdb: '输入英文片名，例如：Interstellar',
 })[activeSearchSource.value])
 const tmdbTestState = ref('idle')
@@ -289,7 +292,7 @@ const watchedCelebrationKey = ref(0)
 const quickViewMovie = ref<Movie | null>(null)
 const gachaDrawOpen = ref(false)
 const cachedUpdate = loadCachedUpdateInfo()
-const appCurrentVersion = ref(cachedUpdate?.currentVersion || '2.2.1')
+const appCurrentVersion = ref(cachedUpdate?.currentVersion || '2.3.0')
 const appUpdateInfo = ref<AppUpdateInfo | null>(cachedUpdate)
 const appUpdateOpen = ref(false)
 const appUpdateChecking = ref(false)
@@ -1849,7 +1852,7 @@ function addTmdbMovie(result: UnifiedSearchResult | any) {
     showRecordNotice('无需重复添加', '这部影片已经在你的记录中了。', 'warning')
     return existingMovie
   }
-  const sourceTag = result?.sourceLabel || ({ tmdb: 'TMDB', bangumi: 'Bangumi', douban: '豆瓣', omdb: 'OMDb' })[source]
+  const sourceTag = result?.sourceLabel || ({ tmdb: 'TMDB', bangumi: 'Bangumi', douban: '豆瓣', maoyan: '猫眼', omdb: 'OMDb' })[source]
   const genreNames = Array.isArray(result?.genres) && result.genres.length ? result.genres : []
   const movie: Movie = {
     id: recordId,
@@ -1888,49 +1891,106 @@ function addTmdbMovie(result: UnifiedSearchResult | any) {
   return movie
 }
 
-async function ensureTmdbDetails(movie, options: { compact?: boolean } = {}) {
+async function ensureTmdbDetails(movie, options: { compact?: boolean; force?: boolean } = {}) {
   if (!movie || movie.detailState === 'loading') return
+  const force = options.force === true
   const movieIdStr = String(movie.id || '')
   const detectedSource: MediaSourceId | 'manual' | 'import' = movie.source
     || (movieIdStr.startsWith('bgm-') ? 'bangumi'
       : movieIdStr.startsWith('omdb-') ? 'omdb'
         : movieIdStr.startsWith('douban-') ? 'douban'
-          : (movie.tmdbId || movieIdStr.startsWith('tmdb-')) ? 'tmdb' : 'manual')
+          : movieIdStr.startsWith('maoyan-') ? 'maoyan'
+            : (movie.tmdbId || movieIdStr.startsWith('tmdb-')) ? 'tmdb' : 'manual')
 
-  // Non-TMDB external sources (Bangumi / OMDb / Douban)
-  if (detectedSource === 'bangumi' || detectedSource === 'omdb' || detectedSource === 'douban') {
-    if (movie.detailState === 'success' && movie.detailVersion >= 2) return
-    const externalId = String(movie.externalId || movieIdStr.replace(/^(bgm|omdb|douban)-/, ''))
+  const mergeRichDetail = (detail: Record<string, any>) => {
+    // Preserve user's personal fields & title while enriching missing metadata
+    const safeDetail = { ...detail }
+    if (!safeDetail.posterUrl && movie.posterUrl) delete safeDetail.posterUrl
+    if (!safeDetail.backdropUrl && movie.backdropUrl) delete safeDetail.backdropUrl
+    if (!safeDetail.overview && movie.overview) delete safeDetail.overview
+    Object.assign(movie, safeDetail, {
+      detailVersion: 3,
+      detailState: 'success',
+      detailError: '',
+    })
+    if (movie.genres?.length) {
+      movie.meta = movie.genres.slice(0, 3).map((g) => (typeof g === 'string' ? g : g.name)).join(' · ')
+    }
+  }
+
+  // Non-TMDB external sources (Douban / Maoyan / Bangumi / OMDb)
+  if (detectedSource === 'bangumi' || detectedSource === 'omdb' || detectedSource === 'douban' || detectedSource === 'maoyan') {
+    if (!force && movie.detailState === 'success' && movie.detailVersion >= 3) return
+    const externalId = String(movie.externalId || movieIdStr.replace(/^(bgm|omdb|douban|maoyan)-/, ''))
     if (!externalId) return
     movie.detailState = 'loading'
     movie.detailError = ''
     try {
       const detail = detectedSource === 'bangumi'
         ? await fetchBangumiDetails(externalId)
-        : detectedSource === 'omdb'
-          ? await fetchOmdbDetails(externalId, omdbApiKey.value)
-          : await fetchDoubanDetails(externalId, doubanProxyBase.value)
-      Object.assign(movie, detail, {
-        detailVersion: 2,
-        detailState: 'success',
-      })
-      if (movie.genres?.length) {
-        movie.meta = movie.genres.slice(0, 3).map((g) => (typeof g === 'string' ? g : g.name)).join(' · ')
-      }
+        : detectedSource === 'maoyan'
+          ? await fetchMaoyanDetails(externalId, doubanProxyBase.value)
+          : detectedSource === 'omdb'
+            ? await fetchOmdbDetails(externalId, omdbApiKey.value)
+            : await fetchDoubanDetails(externalId, doubanProxyBase.value)
+      mergeRichDetail(detail)
     } catch (error: any) {
+      // Fallback: if original source failed (e.g. CORS/offline), try domestic enrichment by title when forced
+      if (force && movie.title) {
+        try {
+          const fallback = await enrichMovieByTitle(movie.title, movie.year, mediaSourceConfig.value, sourceOrder.value)
+          if (fallback) {
+            mergeRichDetail(fallback)
+            return
+          }
+        } catch {}
+      }
       movie.detailState = 'error'
       movie.detailError = `详细资料加载失败（${error?.message || error}）`
     }
     return
   }
 
-  const compact = options.compact ?? movie?.previewOnly === true
-  const expectedDetailVersion = compact ? 1 : 2
+  // Imported / manual / sparse movies without external ID: auto-enrich from domestic sources (Douban -> Maoyan -> Bangumi)
   const rawId = movie?.tmdbId ?? (movieIdStr.startsWith('tmdb-') ? movieIdStr.slice(5) : null)
-  if (!rawId || (movie.detailState === 'success' && movie.detailVersion >= expectedDetailVersion)) return
+  if (!rawId) {
+    const looksSparse = !movie.cast?.length || !movie.stills?.length || !movie.posterUrl
+    if (!force && movie.detailVersion >= 3 && !looksSparse) return
+    if (!force && movie.detailState === 'success' && movie.detailVersion >= 3) return
+    if (!movie.title) return
+    movie.detailState = 'loading'
+    movie.detailError = ''
+    try {
+      const enriched = await enrichMovieByTitle(movie.title, movie.year, mediaSourceConfig.value, sourceOrder.value)
+      if (enriched) {
+        mergeRichDetail(enriched)
+      } else {
+        movie.detailVersion = 3
+        movie.detailState = 'success'
+      }
+    } catch (error: any) {
+      movie.detailState = 'error'
+      movie.detailError = `自动补全失败（${error?.message || error}），可点击重试`
+    }
+    return
+  }
+
+  const compact = options.compact ?? movie?.previewOnly === true
+  const expectedDetailVersion = compact ? 1 : 3
+  if (!force && movie.detailState === 'success' && movie.detailVersion >= expectedDetailVersion) return
   if (!tmdbToken.value.trim()) {
+    // No TMDB key configured -> seamlessly enrich using domestic VPN-free sources!
+    movie.detailState = 'loading'
+    movie.detailError = ''
+    try {
+      const enriched = await enrichMovieByTitle(movie.title, movie.year, mediaSourceConfig.value, sourceOrder.value)
+      if (enriched) {
+        mergeRichDetail(enriched)
+        return
+      }
+    } catch {}
     movie.detailState = 'error'
-    movie.detailError = '请先在设置中配置 TMDB API 密钥。'
+    movie.detailError = '未配置 TMDB 密钥，已尝试国内源补全；也可在设置切换豆瓣/猫眼/Bangumi。'
     return
   }
 
@@ -2555,7 +2615,7 @@ function navigateDetail(direction) {
 
       <div v-if="posterFlight" class="poster-flight" :class="`poster-flight--${posterFlight.movie.poster}`" :style="{ '--flight-left': `${posterFlight.left}px`, '--flight-top': `${posterFlight.top}px`, '--flight-width': `${posterFlight.width}px`, '--flight-height': `${posterFlight.height}px`, ...posterFlightStyle(posterFlight.movie) }" aria-hidden="true"></div>
 
-      <MovieDetail ref="movieDetail" v-if="currentPage === 'detail' && selectedMovie" :movie="selectedMovie" :entry-mode="detailEntry" :motion-intensity="motionIntensity" :image-base="tmdbImageBase" :layout-order="detailLayoutIds" :preview-mode="isPreviewDetail" @back="closeDetail" @navigate="navigateDetail" @update-watched="updateWatched" @update-record="updateMovieRecord" @request-person="requestPersonDetails" @preview-movie="openTmdbPreview" @request-save="openPreviewSaveDialog" />
+      <MovieDetail ref="movieDetail" v-if="currentPage === 'detail' && selectedMovie" :movie="selectedMovie" :entry-mode="detailEntry" :motion-intensity="motionIntensity" :image-base="tmdbImageBase" :layout-order="detailLayoutIds" :preview-mode="isPreviewDetail" @back="closeDetail" @navigate="navigateDetail" @update-watched="updateWatched" @update-record="updateMovieRecord" @request-person="requestPersonDetails" @preview-movie="openTmdbPreview" @request-save="openPreviewSaveDialog" @refresh-detail="(m) => ensureTmdbDetails(m, { force: true })" />
 
       <Transition name="tmdb-modal">
         <div v-if="previewSaveOpen && previewAddResult" class="tmdb-detail-backdrop preview-save-backdrop" @click.self="closePreviewSaveDialog">
@@ -2628,7 +2688,7 @@ function navigateDetail(direction) {
                 <button :aria-label="settingsSection === 'hub' ? '返回首页' : '返回设置'" @click="backFromSettings"><ChevronLeft :size="22" /></button>
                 <div>
                   <h1>{{ settingsSection === 'hub' ? '设置' : settingsSection === 'profile' ? '个人信息' : settingsSection === 'home' ? '首页编辑' : settingsSection === 'library' ? '列表设置' : settingsSection === 'categories' ? '分类设置' : settingsSection === 'detail-layout' ? '电影详情布局' : settingsSection === 'animation' ? '动画强度设置' : settingsSection === 'database' ? '数据库设置' : '数据源设置' }}</h1>
-                  <p>{{ settingsSection === 'hub' ? '把常用设置收进清晰的分类里。' : settingsSection === 'profile' ? '头像和名称会显示在首页。' : settingsSection === 'home' ? '控制首页优先状态、统计单位与展示数量。' : settingsSection === 'library' ? '统一管理标签、排序与工具位置。' : settingsSection === 'categories' ? '管理两层分类、自定义内容与显示顺序。' : settingsSection === 'detail-layout' ? '调整详情模块的优先展示顺序。' : settingsSection === 'animation' ? '统一控制所有页面的动态幅度与启动动画。' : settingsSection === 'database' ? '查看当前设备的本地数据库状态。' : '自由切换 Bangumi、TMDB、豆瓣与 OMDb 数据源。' }}</p>
+                  <p>{{ settingsSection === 'hub' ? '把常用设置收进清晰的分类里。' : settingsSection === 'profile' ? '头像和名称会显示在首页。' : settingsSection === 'home' ? '控制首页优先状态、统计单位与展示数量。' : settingsSection === 'library' ? '统一管理标签、排序与工具位置。' : settingsSection === 'categories' ? '管理两层分类、自定义内容与显示顺序。' : settingsSection === 'detail-layout' ? '调整详情模块的优先展示顺序。' : settingsSection === 'animation' ? '统一控制所有页面的动态幅度与启动动画。' : settingsSection === 'database' ? '查看当前设备的本地数据库状态。' : '默认优先豆瓣、猫眼与 Bangumi 国内免 VPN 源，支持自由排序。' }}</p>
                 </div>
               </header>
 
@@ -2664,7 +2724,7 @@ function navigateDetail(direction) {
                   <button @click="openSettingsSection('detail-layout')"><i class="settings-icon settings-icon--detail"><PixelIcon name="layout" :size="20" /></i><span><strong>电影详情布局</strong><small>{{ detailLayout.length }} 个显示 · {{ hiddenDetailLayout.length }} 个隐藏</small></span><ChevronRight :size="18" /></button>
                   <button @click="openSettingsSection('animation')"><i class="settings-icon settings-icon--animation"><PixelIcon name="sparkle" :size="20" /></i><span><strong>动画强度设置</strong><small>当前强度：{{ motionIntensity === 'high' ? '高' : motionIntensity === 'medium' ? '中' : '低' }}</small></span><ChevronRight :size="18" /></button>
                   <button @click="openSettingsSection('database')"><i class="settings-icon settings-icon--database"><PixelIcon name="database" :size="20" /></i><span><strong>数据库设置</strong><small>本地引擎、连接状态与数据概况</small></span><ChevronRight :size="18" /></button>
-                  <button @click="openSettingsSection('tmdb')"><i class="settings-icon settings-icon--tmdb"><PixelIcon name="ticket" :size="20" /></i><span><strong>数据源设置</strong><small>Bangumi · TMDB · 豆瓣 · OMDb</small></span><ChevronRight :size="18" /></button>
+                  <button @click="openSettingsSection('tmdb')"><i class="settings-icon settings-icon--tmdb"><PixelIcon name="ticket" :size="20" /></i><span><strong>数据源设置</strong><small>豆瓣 · 猫眼 · Bangumi（国内免 VPN）</small></span><ChevronRight :size="18" /></button>
                   <button type="button" class="update-check-row" :class="{ 'has-update': appUpdateInfo?.hasUpdate }" @click="openAppUpdateModal">
                     <i class="settings-icon settings-icon--update"><PixelIcon name="update" :size="20" /></i>
                     <span>
@@ -2794,8 +2854,8 @@ function navigateDetail(direction) {
                   <section v-for="(src, index) in orderedMediaSources" :key="src.id" class="source-config-card settings-piece" :style="{ '--settings-order': index + 2 }">
                     <header>
                       <div>
-                        <strong><em class="source-priority-badge">0{{ index + 1 }}</em> {{ src.id === 'bangumi' ? 'Bangumi 番组计划' : src.id === 'tmdb' ? 'TMDB 电影库' : src.id === 'omdb' ? 'OMDb (IMDb / 烂番茄)' : '豆瓣电影' }}</strong>
-                        <span>{{ src.id === 'bangumi' ? '免 API 密钥 · 国内直连 · 动漫/动画电影/日剧首选' : src.id === 'tmdb' ? '电影资料最全 · 支持自定义反代地址免梯直连' : src.id === 'omdb' ? '英文片名搜索 · 附带 IMDb、烂番茄与 Metascore 评分' : 'Android App 免代理直连；支持搜片名或直接贴豆瓣链接' }}</span>
+                        <strong><em class="source-priority-badge">0{{ index + 1 }}</em> {{ src.id === 'douban' ? '豆瓣电影（国内直连）' : src.id === 'maoyan' ? '猫眼电影（国内极速）' : src.id === 'bangumi' ? 'Bangumi 番组计划' : src.id === 'tmdb' ? 'TMDB 电影库' : 'OMDb (IMDb / 烂番茄)' }}</strong>
+                        <span>{{ src.id === 'douban' ? '免 VPN 免 Key · 手机直连，评分、剧照、演员头像与预告片最全' : src.id === 'maoyan' ? '免 VPN 免 Key · 国内美团极速图片 CDN，院线新片与剧照秒开' : src.id === 'bangumi' ? '免 VPN 免 Key · 动画电影、番剧、声优角色与关联系列最全' : src.id === 'tmdb' ? '海外电影资料库 · 支持自定义反代地址与 API 密钥' : '英文片名搜索 · 附带 IMDb、烂番茄与 Metascore 评分' }}</span>
                       </div>
                       <div class="source-card-actions">
                         <div class="source-move-group" role="group" :aria-label="`调整 ${src.shortLabel} 顺序`">

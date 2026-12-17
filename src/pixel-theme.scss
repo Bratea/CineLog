@@ -1150,8 +1150,8 @@ html[data-theme='dark'] .database-metrics strong {
 
 .source-switcher {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
   margin-top: 12px;
 }
 .add-sheet .source-switcher > button:not(.selected) {
@@ -1303,8 +1303,8 @@ html[data-theme='dark'] .database-metrics strong {
 
 /* Multi-Source Settings Cards */
 .source-default-options {
-  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-  gap: 5px !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 6px !important;
 }
 .source-default-options button {
   padding: 0 2px !important;

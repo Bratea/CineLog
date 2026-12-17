@@ -65,7 +65,7 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export async function getCurrentAppVersion(): Promise<{ version: string; build: string }> {
-  const fallbackVersion = normalizeVersion(pkg.version) || '2.2.1'
+  const fallbackVersion = normalizeVersion(pkg.version) || '2.3.0'
   if (Capacitor.isNativePlatform()) {
     try {
       const info = await CapacitorApp.getInfo()
@@ -125,7 +125,7 @@ export function loadCachedUpdateInfo(): AppUpdateInfo | null {
     if (!raw) return null
     const parsed = JSON.parse(raw) as AppUpdateInfo
     if (!parsed || typeof parsed.latestVersion !== 'string') return null
-    const current = normalizeVersion(pkg.version) || '2.2.1'
+    const current = normalizeVersion(pkg.version) || '2.3.0'
     return {
       ...parsed,
       currentVersion: current,
